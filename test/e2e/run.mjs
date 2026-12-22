@@ -135,7 +135,7 @@ async function docsChecks({ context, page, account, check }) {
   await check('Google Docs: a phrase', async () => {
     await page.evaluate(() => navigator.clipboard.writeText('mine'));
     await drag('ジムに通ってみたい');
-    await card(page).getByText('How it\'s built').waitFor({ timeout: 15000 });
+    await card(page).locator('.parts').waitFor({ timeout: 15000 });
     const shown = await text(page);
     for (const part of ['ジムに', 'gym (to, at, in)', '通ってみたい', 'てみる: try doing']) assert.ok(shown.includes(part), `missing "${part}" in:\n${shown}`);
     assert.ok((await card(page).boundingBox()).y > y + 8, 'the card must not cover the selection');
@@ -265,7 +265,7 @@ group('cards', { saveKey: false }, async ({ context, page, home, key, account, c
 
   await check('a sentence: breakdown first, translation only on request', async () => {
     await select(page, '#s1', '来年、友達と引っ越して、新しいカフェをしてみたいです');
-    await card(page).getByText('How it\'s built').waitFor();
+    await card(page).locator('.parts').waitFor();
     await finished(page);
     const shown = await text(page);
     for (const part of ['友達と', 'friend (with, and)', 'café (object)', 'てみる: try doing', 'Watch out: カフェをする means running a cafe', 'Show translation']) assert.ok(shown.includes(part), `missing "${part}" in:\n${shown}`);

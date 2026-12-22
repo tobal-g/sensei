@@ -154,7 +154,7 @@ export class CardView {
     const long = card.text.length > AUTO_LIMIT;
     return [
       long ? h('div', { class: 'reveals' }, reveal('Show word by word', 'parts', parts))
-        : h('div', { class: 'row' }, h('b', {}, 'How it\'s built'), parts()),
+        : parts(),
       insight ? row('Key insight:', ...mixed(insight)) : null,
       watch ? row('Watch out:', ...mixed(watch)) : null,
       example ? exampleRow([example, exampleEnglish ?? '']) : null,
