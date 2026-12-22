@@ -23,12 +23,12 @@ export const PATTERNS: Record<string, string> = {
   という: 'called; that says',
   ために: 'in order to; because of',
   ように: 'so that; like',
-  ところだ: 'just about to; just did',
+  ところだ: 'at the point of doing; just did',
   ばかりだ: 'just did',
   たばかり: 'just did',
   ほうがいい: 'had better',
   方がいい: 'had better',
-  前に: 'before doing',
+  前に: 'before; ago; in front',
   後で: 'after doing',
   とき: 'when',
   時: 'when',
@@ -68,6 +68,9 @@ const JOINING: Record<string, string> = {
 };
 
 export function particleNote(token: Token): string | null {
+  // の after a verb makes it a thing, as in 歌うのが上手. At the end of a sentence it asks or explains.
+  if (token.surface_form === 'の' && token.pos === '名詞') return 'makes it a noun';
+  if (token.surface_form === 'の' && token.pos_detail_1 === '終助詞') return 'asks or explains softly';
   if (token.pos === '助詞') {
     if (token.pos_detail_1 === '接続助詞') return JOINING[token.surface_form] ?? null;
     return PARTICLES[token.surface_form] ?? JOINING[token.surface_form] ?? null;

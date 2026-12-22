@@ -80,6 +80,33 @@ test('small words in a sentence keep their everyday meaning', () => {
   assert.match(glosses('雨が降ったような気がする')['ような気がする'], /^I feel/);
 });
 
+test('a sentence shows the word that is meant, with its grammar', () => {
+  const rows = (sentence: string) => phrase(sentence).map((p) => `${p.text}: ${p.gloss}${p.notes.length ? ` (${p.notes.join('; ')})` : ''}`);
+  // 今日は is also an old spelling of こんにちは.
+  assert.deepEqual(rows('今日は早く帰っちゃった'), ['今日は: today (topic)', '早く: early', '帰っちゃった: to return (ちゃう: casual てしまう, end up doing; past)']);
+  assert.deepEqual(rows('今晩は寒い')[0], '今晩は: tonight (topic)');
+  assert.deepEqual(rows('今日は'), ['今日は: today (topic)']);
+  assert.deepEqual(rows('肉はあまり食べない')[1], 'あまり: (not) very');
+  assert.deepEqual(rows('結婚する前に'), ['結婚する: marriage (する: do)', '前に: before; ago; in front']);
+  assert.deepEqual(rows('歌うのが好き')[0], '歌うのが: to sing (makes it a noun; subject)');
+  assert.deepEqual(rows('もう寝たの')[1], '寝たの: to sleep (lying down) (past; asks or explains softly)');
+  assert.deepEqual(rows('窓を閉めてもいいですか')[1], '閉めてもいいですか: to close (てもいいですか: may I?)');
+  assert.deepEqual(rows('お風呂に入ってもいいですか'), ['お風呂に入ってもいいですか: to take a bath (てもいいですか: may I?)']);
+  assert.deepEqual(rows('転ぶところだった')[1], 'ところだった: at the point of doing; just did (past)');
+  assert.equal(rows('忘れないようメモする')[1], 'よう: so that; like');
+  assert.match(rows('静かなところだった')[1], /^ところだった: place/);
+});
+
+test('numbers and polite words are read as one word', () => {
+  const row = (sentence: string, n = 0) => { const p = phrase(sentence)[n]; return [p.text, p.reading, p.gloss, p.notes.join('; ')]; };
+  assert.deepEqual(row('六時に会う'), ['六時に', 'ろくじに', '6', 'o\'clock; to, at, in']);
+  assert.deepEqual(row('彼は二十三歳だ', 1), ['二十三歳だ', 'にじゅうさんさいだ', '23', 'years old; is']);
+  assert.deepEqual(row('一万五千円でした'), ['一万五千円でした', 'いちまんごせんえんでした', '15000', 'yen; was']);
+  assert.deepEqual(row('本を三冊読む', 1), ['三冊', 'さんさつ', '3', 'counter for books']);
+  assert.deepEqual(row('一人で食べる'), ['一人で', 'ひとりで', 'alone', '']);
+  assert.deepEqual(row('お寿司を食べる'), ['お寿司を', 'おすしを', 'sushi', 'object']);
+});
+
 test('gaps in the dictionary are named', () => {
   assert.equal(word('来て', '日本に来て三年です').gap, 'many-meanings');
   const none = word('引っ越し祝い');

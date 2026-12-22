@@ -1,5 +1,5 @@
 import type { PortReply, PortRequest, Request } from '../messages';
-import { AUTO_LIMIT, type Candidate, type Card, type ChatTurn, type Explanation, type LookupReply, type Part, type PhraseCard, type Query, type WordCard } from '../types';
+import { AUTO_LIMIT, correctedParts, type Candidate, type Card, type ChatTurn, type Explanation, type LookupReply, type Part, type PhraseCard, type Query, type WordCard } from '../types';
 import { h, mixed } from './dom';
 
 interface Options {
@@ -154,7 +154,7 @@ export class CardView {
 
   private phraseRows(card: PhraseCard): (Node | null)[] {
     const { insight, watch, example, exampleEnglish, translation } = this.explanation;
-    const parts = () => h('div', { class: 'parts' }, ...card.parts.map((part) => partRow(part, this.options.printed !== undefined)));
+    const parts = () => h('div', { class: 'parts' }, ...correctedParts(card.parts, this.explanation.words).map((part) => partRow(part, this.options.printed !== undefined)));
     const long = card.text.length > AUTO_LIMIT;
     return [
       long ? h('div', { class: 'reveals' }, reveal('Show word by word', 'parts', parts))

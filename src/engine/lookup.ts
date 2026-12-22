@@ -9,6 +9,12 @@ const EDGE = /^[\s\p{P}\p{S}]+|[\s\p{P}\p{S}]+$/gu;
 const MAX_SPAN = 9;
 /** JMdict codes for endings, adverbs, pronouns and the like. */
 const SMALL_WORDS = new Set(['aux', 'aux-v', 'aux-adj', 'adv', 'conj', 'pn', 'int', 'suf', 'exp', 'cop']);
+/** What the tokenizer calls a word, and what JMdict calls it. */
+const SAME_KIND: Record<string, string> = { 感動詞: 'int', 副詞: 'adv', 連体詞: 'adj-pn', 接続詞: 'conj' };
+/** Everyday readings of words that the tokenizer reads as it does inside longer ones. */
+const ALONE: Record<string, string> = { 間: 'アイダ', 角: 'カド', 日本: 'ニホン' };
+/** Counters whose entries begin with another use. */
+const COUNTERS: Partial<Record<string, string>> = { 時: 'o\'clock', 分: 'minutes', 円: 'yen', 年: 'years', 歳: 'years old', 才: 'years old' };
 const MAX_CANDIDATES = 5;
 const EASY_SENSES = 3;
 
@@ -51,7 +57,7 @@ export class Engine {
   private place(text: string): Placed[] {
     let at = 0;
     return this.tokenizer.tokenize(text).map((t) => {
-      const placed = { ...t, at };
+      const placed = { ...t, at, reading: t.pos === '名詞' && Object.hasOwn(ALONE, t.surface_form) ? ALONE[t.surface_form] : t.reading };
       at += t.surface_form.length;
       return placed;
     });
@@ -93,7 +99,7 @@ export class Engine {
         if (entry.s.some((s) => matchesClass(s.p, d.classes))) found.push({ entry, ...d });
       }
       // 勉強する is stored as the noun 勉強.
-      if (d.classes & VS && d.lemma.length > 2 && d.lemma.endsWith('する')) {
+      if ((d.classes & VS || d.lemma === text) && d.lemma.length > 2 && d.lemma.endsWith('する')) {
         for (const entry of this.dictionary.find(d.lemma.slice(0, -2))) {
           if (entry.s.some((s) => s.p.includes('vs'))) found.push({ entry, ...d, suffix: 'する' });
         }
@@ -111,7 +117,7 @@ export class Engine {
 
   private word(text: string, token: Placed | undefined, hasContext: boolean): Card | null {
     if (Object.hasOwn(PATTERNS, text)) return null;
-    let matches = this.matches(text).filter((m) => !hasGrammar(m));
+    let matches = this.matches(text).filter((m) => !hasGrammar(m) && !isGreeting(m, text));
     if (!matches.length) return null;
 
     const isTokenLemma = (m: Match) => token !== undefined && (m.lemma === token.basic_form || m.entry.k.includes(token.basic_form));
@@ -152,10 +158,10 @@ export class Engine {
     return p.includes('prt') ? 4 : p.includes('adj-pn') ? 6 : 0;
   }
 
-  /** The tokenizer knows an interjection or an ending such as さん when it sees one. */
+  /** The tokenizer knows an adverb, an interjection or an ending such as さん when it sees one. */
   private fits(entry: Entry, token: Token | undefined): number {
-    const wanted = token?.pos === '感動詞' ? 'int' : token?.pos_detail_1 === '接尾' ? 'suf' : null;
-    return wanted && entry.s[0].p.includes(wanted) ? 15 : 0;
+    const kind = kindOf(token);
+    return kind && (kind === 'adv' ? entry.s.some((s) => s.p.includes(kind)) : entry.s[0].p.includes(kind)) ? 15 : 0;
   }
 
   private usuallyKana = (entry: Entry) => !entry.k.length || (entry.s[0].m?.includes('uk') ?? false);
@@ -192,6 +198,15 @@ export class Engine {
     for (let i = 0; i < tokens.length;) {
       const token = tokens[i];
       if (token.pos === '記号' || !token.surface_form.trim()) { i++; continue; }
+      const counted = this.counted(tokens, i);
+      if (counted) { parts.push(counted.part); i += counted.length; continue; }
+      // お寿司 is 寿司, said politely.
+      if (/^[おご御]$/.test(token.surface_form) && token.pos === '接頭詞' && tokens[i + 1]?.pos === '名詞' && this.longestWord(tokens, i).length === 1) {
+        const { part, length } = this.longestWord(tokens, i + 1);
+        parts.push({ ...part, text: token.surface_form + part.text, reading: this.read([token]) + part.reading });
+        i += 1 + length;
+        continue;
+      }
       const particle = parts.length && !this.pattern(tokens, i) ? particleNote(token) : null;
       const previous = parts.at(-1);
       if (particle && previous && tokens[i - 1]?.pos !== '記号') {
@@ -215,12 +230,36 @@ export class Engine {
     return slice.length < length || slice.some((t) => t.pos === '記号') ? null : slice.map((t) => t.surface_form).join('');
   }
 
+  /** 三冊 and 二十三歳 are one word to a reader: a number and what is counted. */
+  private counted(tokens: Placed[], i: number): { part: Part; length: number } | null {
+    let end = i;
+    while (tokens[end]?.pos_detail_1 === '数') end++;
+    const counter = tokens[end];
+    if (end === i || counter?.pos_detail_1 !== '接尾') return null;
+    const number = tokens.slice(i, end).map((t) => t.surface_form).join('');
+    const text = number + counter.surface_form;
+    const usual = COUNTERS[counter.surface_form];
+    // 一人 and 二十歳 have entries of their own.
+    if (!usual && this.dictionary.find(text).some((e) => e.f < 99)) return null;
+    const read = this.read([counter]);
+    const senses = this.dictionary.find(counter.surface_form).filter((e) => e.r.some(([r]) => toHiragana(r) === read)).flatMap((e) => usable(e.s, 0));
+    const counts = usual ?? (senses.find((s) => s.p.includes('ctr')) ?? senses.find((s) => s.p.some((p) => p.endsWith('suf'))) ?? senses[0])?.g[0];
+    return { part: { text, reading: this.read(tokens.slice(i, end + 1)), gloss: String(numberIn(number) ?? number), notes: counts ? [counts] : [] }, length: end + 1 - i };
+  }
+
   /** A grammar pattern such as ことになりました, which only counts after another word. */
   private pattern(tokens: Placed[], i: number): { part: Part; length: number } | null {
-    if (i === 0 || tokens[i - 1].pos === '記号') return null;
+    if (i === 0 || tokens[i - 1].pos === '記号' || tokens[i].pos_detail_1 === '接尾') return null;
     for (let length = Math.min(MAX_SPAN, tokens.length - i); length > 0; length--) {
       const text = this.span(tokens, i, length);
-      if (!text) continue;
+      // 静かなところだ is a place. Only after a verb is it a point in time.
+      const before = tokens[i - 1];
+      if (!text || (text.startsWith('ところ') && (!['動詞', '助動詞'].includes(before.pos) || before.surface_form === 'な'))) continue;
+      // ところでした is ところだ, only polite and past.
+      const copula = text.match(/^(.+)(です|でした|だった)$/);
+      if (copula && !Object.hasOwn(PATTERNS, text) && Object.hasOwn(PATTERNS, `${copula[1]}だ`)) {
+        return { part: { text, reading: this.read(tokens.slice(i, i + length)), gloss: PATTERNS[`${copula[1]}だ`], notes: copula[2] === 'です' ? [] : ['past'] }, length };
+      }
       const hit = deinflect(text).find((d) => !hasGrammar(d) && Object.hasOwn(PATTERNS, d.lemma));
       if (hit) return { part: { text, reading: this.read(tokens.slice(i, i + length)), gloss: PATTERNS[hit.lemma], notes: notesFor(hit.steps) }, length };
     }
@@ -236,25 +275,37 @@ export class Engine {
       const last = tokens[i + length - 1];
       const candidates = this.matches(text).filter((m) => {
         if (length === 1) return !hasGrammar(m);
+        if (isGreeting(m, text)) return false;
         const sameWord = m.lemma === token.basic_form || (m.suffix !== undefined && m.lemma === token.surface_form + m.suffix);
         // よう in ような only says what something is like. It is not the noun 陽 "the positive".
-        if (sameWord) return m.steps.length > 0 && !(token.pos_detail_1 === '非自立' && m.steps.at(-1) === 'な');
+        if (sameWord) return (m.steps.length > 0 || m.suffix !== undefined) && !(token.pos_detail_1 === '非自立' && m.steps.at(-1) === 'な');
         // A longer word in the dictionary, such as 一緒に or 気になる. It has to be a known one, so particles are not swallowed by chance.
         if (['助詞', '助動詞'].includes(last.pos) && !m.steps.length && text.length <= 2) return false;
+        // Set phrases that are verbs, such as 写真を撮る, take the same grammar as any other verb.
+        if (hasGrammar(m) && m.lemma.length > 3 && m.entry.s[0].p.includes('exp')) return true;
         if (hasGrammar(m) || isBareForm(m.steps) || m.steps.at(-1) === 'な') return false;
         return m.entry.f < 99 || m.entry.s[0].p.includes('adj-pn') || (m.entry.s[0].p.includes('exp') && text.length > 3);
       });
       if (!candidates.length) continue;
       const read = this.read(tokens.slice(i, i + length));
+      // 遅く is "late" and 早く is "early" when they say how something is done, though 遅い starts with "slow".
+      const isAdverb = length === 1 && token.pos === '形容詞' && text.endsWith('く');
       const score = (m: Match) => (m.lemma === token.basic_form ? 40 : 0) + (m.steps.length ? 0 : 20) +
+        (isAdverb && !m.steps.length && m.entry.s[0].p.includes('adv') ? 25 : 0) +
         (m.entry.r.some(([r]) => toHiragana(r) === read) ? 20 : 0) + (this.usuallyKana(m.entry) === !KANJI.test(text) ? 2 : 0) +
         (KANJI.test(text) ? 0 : this.kanaBonus(m.entry)) + (length === 1 ? this.fits(m.entry, token) : 0) - oddSpelling(m) + (99 - m.entry.f) / 10 - m.steps.length;
       const best = candidates.sort((a, b) => score(b) - score(a))[0];
-      const [sense] = usable(best.entry.s, best.classes);
+      const senses = usable(best.entry.s, best.classes);
+      const kind = length === 1 ? kindOf(token) : null;
+      const sense = senses.find((s) => kind && s.p.includes(kind)) ?? senses[0];
       // A single kana that is left over is a sound, not a noun that is normally written with a kanji.
       const leftOver = text.length === 1 && !KANJI.test(text) && !this.usuallyKana(best.entry);
+      // よう after a verb, as in 忘れないよう, is not the noun 陽.
+      const isYou = text === 'よう' && token.pos_detail_1 === '非自立';
+      // The tokenizer reads 一人 letter by letter, as いちにん.
+      const known = length === 1 || best.steps.length || best.suffix;
       return {
-        part: { text, reading: read, gloss: leftOver ? '' : sense.g[0], notes: notesFor(best.steps) },
+        part: { text, reading: known ? read : best.entry.r[0][0], gloss: isYou ? 'so that; like' : leftOver ? '' : sense.g[0], notes: [...(best.suffix ? ['する: do'] : []), ...notesFor(best.steps)] },
         length,
       };
     }
@@ -269,6 +320,27 @@ const oddSpelling = ({ entry, lemma, suffix }: Match) => {
   const base = suffix ? lemma.slice(0, -suffix.length) : lemma;
   return KANJI.test(base) && !entry.k.includes(base) ? 25 : 0;
 };
+
+/** 今日は is an old spelling of こんにちは, but nearly always it is きょう and は. */
+const isGreeting = (m: Match, text: string) => /^今[日晩]は$/.test(text) && m.entry.s[0].p.includes('int');
+
+/** 二十三 -> 23. Null for anything it does not know, such as 数 in 数人. */
+function numberIn(text: string): number | null {
+  const digits = text.normalize('NFKC');
+  if (/^\d+$/.test(digits)) return Number(digits);
+  let total = 0, part = 0, digit = 0;
+  for (const c of digits) {
+    const value = '〇一二三四五六七八九'.indexOf(c);
+    const unit = { 十: 10, 百: 100, 千: 1000 }[c];
+    if (value >= 0) digit = digit * 10 + value;
+    else if (unit) { part += (digit || 1) * unit; digit = 0; }
+    else if (c === '万') { total += (part + digit || 1) * 10_000; part = digit = 0; }
+    else return null;
+  }
+  return total + part + digit;
+}
+
+const kindOf = (token: Token | undefined) => (!token ? null : token.pos_detail_1 === '接尾' ? 'suf' : SAME_KIND[token.pos] ?? null);
 
 /** Leaves out meanings no longer in use, unless there is nothing else. */
 function usable(senses: Sense[], classes: number): Sense[] {

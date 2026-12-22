@@ -272,9 +272,11 @@ group('cards', { saveKey: false }, async ({ context, page, home, key, account, c
     await card(page).locator('.parts').waitFor();
     await finished(page);
     const shown = await text(page);
-    for (const part of ['友達と', 'friend (with, and)', 'café (object)', 'てみる: try doing', 'Watch out: カフェをする means running a cafe', 'Show translation']) assert.ok(shown.includes(part), `missing "${part}" in:\n${shown}`);
+    for (const part of ['友達と', 'friend (with, and)', 'café (object)', 'to run (てみる: try doing', 'Watch out: カフェをする means running a cafe', 'Show translation']) assert.ok(shown.includes(part), `missing "${part}" in:\n${shown}`);
     assert.doesNotMatch(shown, /Next year, I'd like/);
     await snap(page, '3-sentence');
+    assert.match(account.requests.at(-1).body.messages[0].content, /Word list\n1\. 来年: next year\n[^]*6\. してみたいです: to do \(てみる/);
+    assert.deepEqual(account.requests.at(-1).body.output_config, { effort: 'medium' });
     await card(page).getByText('Show translation').click();
     assert.match(await text(page), /Next year, I'd like to move with a friend/);
   });

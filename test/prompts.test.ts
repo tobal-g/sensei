@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync, globSync } from 'node:fs';
 import { test } from 'node:test';
-import { CARD_SYSTEM, cardPrompt, parseCard, withoutEmoji } from '../src/background/prompts';
+import { CARD_SYSTEM, cardPrompt, chatSystem, parseCard, withoutEmoji } from '../src/background/prompts';
 import { cardKey } from '../src/background/store';
-import type { WordCard } from '../src/types';
+import { correctedParts, type PhraseCard, type WordCard } from '../src/types';
 
 const card: WordCard = {
   kind: 'word', text: '通って', gap: 'ambiguous', kanji: [],
@@ -22,6 +22,23 @@ test('reads an answer that is still being written', () => {
 
 test('ignores a pick that does not exist and keeps wrapped lines', () => {
   assert.deepEqual(parseCard('PICK: 4.9\nINSIGHT: first\nsecond line', card), { insight: 'first second line' });
+});
+
+const phrase: PhraseCard = {
+  kind: 'phrase', text: '角を曲がる',
+  parts: [{ text: '角を', reading: 'かどを', gloss: 'corner', notes: ['object'] }, { text: '曲がる', reading: 'まがる', gloss: 'to bend', notes: [] }],
+};
+
+test('Haiku sees the word list and corrects the rows that do not fit', () => {
+  const query = { text: phrase.text, sentence: phrase.text, offset: 0 };
+  assert.match(cardPrompt(phrase, query), /Word list\n1\. 角を: corner \(object\)\n2\. 曲がる: to bend\n/);
+  const answer = parseCard('WORDS: 2="to turn"; 9=nothing\nINSIGHT: one', phrase);
+  assert.deepEqual(answer, { words: [{ row: 1, text: '曲がる', gloss: 'to turn' }], insight: 'one' });
+  assert.deepEqual(correctedParts(phrase.parts, answer.words).map((p) => p.gloss), ['corner', 'to turn']);
+  assert.match(chatSystem(phrase, query, answer), /2\. 曲がる: to turn/);
+  assert.deepEqual(parseCard('WORDS: -\nINSIGHT: one', phrase), { insight: 'one' });
+  assert.deepEqual(parseCard('WORDS: 2=to tu', phrase), {}, 'half a word is not shown');
+  assert.equal(correctedParts([phrase.parts[0]], [{ row: 0, text: '曲がる', gloss: 'to turn' }])[0].gloss, 'corner', 'the list has changed since');
 });
 
 test('an answer saved for a word everywhere never sees the sentence', () => {

@@ -5,7 +5,7 @@ A personal Chrome extension for learning Japanese. Select a kanji, a word or a s
 ## How it works
 
 1. **The dictionary answers first.** It is part of the extension, so the card appears at once and works offline.
-2. **Claude Haiku fills the gaps.** It is asked only when a word has several meanings, could be more than one word, or has no example, and for phrases and sentences.
+2. **Claude Haiku fills the gaps.** It is asked only when a word has several meanings, could be more than one word, or has no example, and for phrases and sentences. There it also checks the word list and corrects meanings that do not fit.
 3. **Answers are saved.** Selecting the same thing again is instant and costs nothing.
 4. **Pictures are read on your Mac.** Hold Option and the text in manga, picture books and scanned pages can be clicked and selected, both vertical and horizontal. Furigana is skipped.
 5. **The box at the bottom of every card** is for follow-up questions. Chats are saved too, and are there when you look the same thing up again.

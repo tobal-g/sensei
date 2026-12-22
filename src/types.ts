@@ -73,6 +73,8 @@ export interface Query {
 export interface Explanation {
   /** Which candidate and sense fit the sentence, both counted from 0. */
   pick?: [number, number];
+  /** Rows of the word list whose meaning is another one in this sentence. The text guards against a list that has changed since. */
+  words?: { row: number; text: string; gloss: string }[];
   meaning?: string;
   insight?: string;
   watch?: string;
@@ -80,6 +82,10 @@ export interface Explanation {
   exampleEnglish?: string;
   translation?: string;
 }
+
+/** The word list with Haiku's corrections for this sentence. */
+export const correctedParts = (parts: Part[], words: Explanation['words'] = []): Part[] =>
+  parts.map((part, row) => ({ ...part, gloss: words.find((w) => w.row === row && w.text === part.text)?.gloss ?? part.gloss }));
 
 export interface ChatTurn { role: 'user' | 'assistant'; text: string }
 

@@ -18,7 +18,7 @@ export async function fakeAnthropic(words = {}) {
     if (body.system.startsWith('You are a patient') && last.includes('行く')) return 'Yes. ジムに行く fits a single visit: 今日ジムに行く, "I\'m going to the gym today".';
     if (body.system.startsWith('You are a patient')) return `Good question. ジムに通う already means you go often, so 毎日 is optional. \u{1F600}`;
     if (last.includes('PICK')) return 'PICK: 1.2\nMEANING: to go somewhere regularly, as part of your routine\nINSIGHT: ジムに行く is just going to the gym. ジムに通う means you\'re a regular. The place takes に. \u{1F4AA}\nWATCH: 通って can also be read とおって, from 通る "to pass through". ジムに tells you it\'s かよって.\nEXAMPLE: -\nENGLISH: -';
-    if (last.includes('TRANSLATION')) return 'INSIGHT: 〜てみる means doing something to see how it goes. Add たい and you get "I\'d like to try".\nWATCH: カフェをする means running a cafe as a business. To visit one, say カフェに行ってみたい.\nEXAMPLE: この本を読んでみたいです。\nENGLISH: I\'d like to try reading this book.\nTRANSLATION: Next year, I\'d like to move with a friend and try running a new cafe.';
+    if (last.includes('TRANSLATION')) return 'WORDS: 6=to run\nINSIGHT: 〜てみる means doing something to see how it goes. Add たい and you get "I\'d like to try".\nWATCH: カフェをする means running a cafe as a business. To visit one, say カフェに行ってみたい.\nEXAMPLE: この本を読んでみたいです。\nENGLISH: I\'d like to try reading this book.\nTRANSLATION: Next year, I\'d like to move with a friend and try running a new cafe.';
     return 'INSIGHT: A word for the feeling itself.\nWATCH: -\nEXAMPLE: これは例文です。\nENGLISH: This is an example sentence.';
   };
   const server = http.createServer(async (req, res) => {

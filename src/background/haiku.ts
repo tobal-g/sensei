@@ -18,13 +18,13 @@ const client = (apiKey: string) => new Anthropic({
   dangerouslyAllowBrowser: true,
 });
 
-async function stream(apiKey: string, system: string, messages: Anthropic.MessageParam[], signal: AbortSignal, onText: (text: string) => void): Promise<string> {
+async function stream(apiKey: string, system: string, messages: Anthropic.MessageParam[], signal: AbortSignal, onText: (text: string) => void, effort: 'low' | 'medium' = 'low'): Promise<string> {
   try {
     const run = client(apiKey).messages.stream({
       model: MODEL,
       // Room for Haiku's own thinking as well as a short answer.
-      max_tokens: 4000,
-      output_config: { effort: 'low' },
+      max_tokens: 8000,
+      output_config: { effort },
       system, messages,
     }, { signal });
     run.on('text', (_, soFar) => onText(soFar));
@@ -51,7 +51,9 @@ function readable(error: unknown): unknown {
 }
 
 export async function explain(apiKey: string, card: Card, query: Query, signal: AbortSignal, onPart: (e: Explanation) => void): Promise<Explanation> {
-  const text = await stream(apiKey, CARD_SYSTEM, [{ role: 'user', content: cardPrompt(card, query) }], signal, (soFar) => onPart(parseCard(soFar, card)));
+  const text = await stream(apiKey, CARD_SYSTEM, [{ role: 'user', content: cardPrompt(card, query) }], signal, (soFar) => onPart(parseCard(soFar, card)),
+    // A sentence has every word to check. The word list is already on screen, so a moment longer is fine.
+    card.kind === 'phrase' ? 'medium' : 'low');
   const explanation = parseCard(text, card);
   if (!explanation.insight && !explanation.meaning) throw new HaikuError('Haiku\'s answer did not make sense. Try again.');
   return explanation;

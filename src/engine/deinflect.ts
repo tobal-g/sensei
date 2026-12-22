@@ -107,7 +107,7 @@ add('なければいけない', 'ない', ADJ, ADJ, undefined, g('なければ�
 add('なければいけません', 'ない', 0, ADJ, undefined, g('なければいけない', 'have to'));
 add('なくてはいけない', 'ない', ADJ, ADJ, undefined, g('なくてはいけない', 'have to'));
 add('なくてはならない', 'ない', ADJ, ADJ, undefined, g('なくてはならない', 'have to'));
-add('なきゃ', 'ない', 0, ADJ, undefined, g('なきゃ', 'have to (casual)'));
+add('なきゃ', 'ない', 0, ADJ, undefined, g('なきゃ', 'casual, have to'));
 add('なくてもいい', 'ない', ADJ, ADJ, undefined, g('なくてもいい', 'don\'t have to'));
 add('ないで', 'ない', TE, ADJ, undefined, g('ないで', 'without doing; don\'t'));
 // い-adjectives.
@@ -138,7 +138,7 @@ const afterTe: [string[], number, string | undefined, Grammar | undefined][] = [
   [['くれる'], V1, undefined, g('てくれる', 'someone does it for me')],
   [['もらう'], V5, undefined, g('てもらう', 'have someone do it')],
   [['あげる'], V1, undefined, g('てあげる', 'do it for someone')],
-  [['いただく'], V5, undefined, g('ていただく', 'have someone do it (humble)')],
+  [['いただく'], V5, undefined, g('ていただく', 'humble, have someone do it')],
   [['ほしい', '欲しい'], ADJ, undefined, g('てほしい', 'want someone to do')],
   [['ください', '下さい'], 0, undefined, g('てください', 'please do')],
   [['から'], 0, undefined, g('てから', 'after doing')],
@@ -150,8 +150,8 @@ const afterTe: [string[], number, string | undefined, Grammar | undefined][] = [
 for (const [endings, needs, form, grammar] of afterTe) {
   for (const ending of endings) for (const te of ['て', 'で']) add(te + ending, te, needs, TE, form, grammar);
 }
-for (const [short, te] of [['ちゃう', 'て'], ['じゃう', 'で']]) add(short, te, V5, TE, undefined, g(short, 'end up doing (casual てしまう)'));
-for (const [short, te] of [['とく', 'て'], ['どく', 'で']]) add(short, te, V5, TE, undefined, g(short, 'do ahead of time (casual ておく)'));
+for (const [short, te] of [['ちゃう', 'て'], ['じゃう', 'で']]) add(short, te, V5, TE, undefined, g(short, 'casual てしまう, end up doing'));
+for (const [short, te] of [['とく', 'て'], ['どく', 'で']]) add(short, te, V5, TE, undefined, g(short, 'casual ておく, do ahead of time'));
 
 const byLastCharacter = new Map<string, Rule[]>();
 for (const rule of rules) {
