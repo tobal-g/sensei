@@ -6,6 +6,8 @@ interface Options {
   /** Wait this long before asking Haiku, in case the selection is still changing. */
   settle: number;
   onClose?: () => void;
+  /** The text in kana as the page has it, when the card is about its normal spelling. */
+  printed?: string;
 }
 
 const SHORT_SENSE = 2;
@@ -100,7 +102,8 @@ export class CardView {
 
   private header(): HTMLElement {
     const { card } = this;
-    const word = h('span', { class: card.text.length > 12 ? 'headword long' : 'headword', lang: 'ja' }, card.text);
+    const text = this.options.printed ?? card.text;
+    const word = h('span', { class: text.length > 12 ? 'headword long' : 'headword', lang: 'ja' }, text);
     const reading = h('span', { class: 'reading', lang: 'ja' });
     const { onClose } = this.options;
     const close = onClose && h('button', { class: 'close', type: 'button', title: 'Close', onclick: onClose });
@@ -111,7 +114,8 @@ export class CardView {
   private draw() {
     const { card } = this;
     const reading = this.element.querySelector('.reading')!;
-    reading.textContent = this.candidate && this.candidate.reading !== card.text ? this.candidate.reading : '';
+    const { printed } = this.options;
+    reading.textContent = card.kind === 'word' && printed ? card.text : this.candidate && this.candidate.reading !== card.text ? this.candidate.reading : '';
     const open = new Set([...this.body.querySelectorAll<HTMLElement>('[data-open]')].map((e) => e.dataset.open));
     const rows = card.kind === 'word' ? this.wordRows(card) : card.kind === 'kanji' ? this.kanjiRows() : this.phraseRows(card);
     this.body.replaceChildren(...rows.filter((r) => r !== null));
@@ -150,7 +154,7 @@ export class CardView {
 
   private phraseRows(card: PhraseCard): (Node | null)[] {
     const { insight, watch, example, exampleEnglish, translation } = this.explanation;
-    const parts = () => h('div', { class: 'parts' }, ...card.parts.map(partRow));
+    const parts = () => h('div', { class: 'parts' }, ...card.parts.map((part) => partRow(part, this.options.printed !== undefined)));
     const long = card.text.length > AUTO_LIMIT;
     return [
       long ? h('div', { class: 'reveals' }, reveal('Show word by word', 'parts', parts))
@@ -250,9 +254,11 @@ function kindLine(c: Candidate): string {
   return c.pos;
 }
 
-function partRow(part: Part): HTMLElement {
+/** With `kana`, the reading comes first and the normal spelling is beside it, for text that was printed in kana. */
+function partRow(part: Part, kana = false): HTMLElement {
+  const spelled = kana && /\p{Script=Han}/u.test(part.text);
   return h('div', { class: 'part' },
-    h('span', { class: 'part-text', lang: 'ja', title: part.reading }, part.text),
+    h('span', { class: 'part-text', lang: 'ja', title: part.reading }, spelled ? `${part.reading} ` : part.text, spelled ? h('span', { class: 'note' }, part.text) : null),
     h('span', {}, part.gloss, part.gloss && part.notes.length ? ' ' : '', part.notes.length ? h('span', { class: 'note' }, ...mixed(`(${part.notes.join('; ')})`)) : null));
 }
 

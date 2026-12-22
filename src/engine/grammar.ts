@@ -38,6 +38,8 @@ export const PATTERNS: Record<string, string> = {
   のです: 'gives a reason or explains',
   んだ: 'gives a reason or explains',
   のだ: 'gives a reason or explains',
+  んだろう: 'I wonder; it must be that',
+  んでしょう: 'I wonder; it must be that',
   そうだ: 'I hear that; looks like',
   ようだ: 'it seems',
   らしい: 'apparently',

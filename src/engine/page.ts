@@ -2,6 +2,7 @@ import kuromoji from 'kuromoji';
 import type { EngineRequest, Request } from '../messages';
 import { Dictionary } from './dictionary';
 import { Engine } from './lookup';
+import { readPictures } from './scan';
 import type { Tokenizer } from './tokenizer';
 
 async function load(): Promise<Engine> {
@@ -26,3 +27,5 @@ chrome.runtime.onMessage.addListener((message: EngineRequest | Request, _sender,
   engine.then((e) => reply({ card: e.lookup(message.query) })).catch((error) => reply({ error: String(error) }));
   return true;
 });
+
+readPictures();

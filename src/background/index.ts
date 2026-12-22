@@ -1,8 +1,10 @@
-import type { EngineRequest, PortReply, PortRequest, Request } from '../messages';
+import type { EngineRequest, PageRequest, PortReply, PortRequest, Request } from '../messages';
 import { readSettings, type Settings } from '../settings';
 import { AUTO_LIMIT, MAX_SELECTION, type Card, type ExplainMode, type LookupReply, type Query } from '../types';
-import { HaikuError, chat, explain } from './haiku';
-import { cardKey, dropOldAnswers, saveAnswer, saveChat, savedAnswer, savedChat } from './store';
+import { isAllKana, type Piece } from '../spelling';
+import { HaikuError, chat, explain, spell } from './haiku';
+import { readScreen } from './scan';
+import { cardKey, dropOldAnswers, saveAnswer, saveChat, saveSpelling, savedAnswer, savedChat, savedSpelling } from './store';
 
 const ENGINE_PAGE = 'engine.html';
 const MAX_QUESTION = 2000;
@@ -68,10 +70,37 @@ async function answerLookup(query: Query, tabUrl: string | undefined): Promise<L
   return { card, mode: explanation ? 'none' : modeFor(card, s), explanation, chat: turns, canChat: Boolean(s.apiKey) };
 }
 
-chrome.runtime.onMessage.addListener((message: Request | EngineRequest, sender, reply) => {
+const spelling = new Map<string, Promise<Piece[] | null>>();
+/** How a kana sentence is normally written. Null without a key, or when Haiku should not start by itself. */
+async function spellOut(sentence: unknown, tabUrl: string | undefined): Promise<Piece[] | null> {
+  const s = await currentSettings();
+  if (typeof sentence !== 'string' || sentence.length > AUTO_LIMIT || !isAllKana(sentence) || isOff(tabUrl, s)) return null;
+  const saved = await savedSpelling(sentence);
+  if (saved || !s.apiKey || !s.autoExplain) return saved ?? null;
+  let asking = spelling.get(sentence);
+  if (!asking) {
+    asking = spell(s.apiKey, sentence);
+    spelling.set(sentence, asking);
+    asking.then((pieces) => pieces && saveSpelling(sentence, pieces)).catch(() => {}).finally(() => spelling.delete(sentence));
+  }
+  return asking;
+}
+
+chrome.runtime.onMessage.addListener((message: Request | EngineRequest | PageRequest, sender, reply) => {
   if (message.to !== 'background' || sender.id !== chrome.runtime.id) return;
   if (message.type === 'warm') { void startEngine(); return; }
   if (message.type === 'open-settings') { void chrome.runtime.openOptionsPage(); return; }
+  if (message.type === 'scan-event' || message.type === 'scan-state') {
+    // Frames cannot talk to each other directly. Events go up to the page, and its state goes to all frames.
+    const passed: PageRequest = message.type === 'scan-event' ? { to: 'page', type: 'scan-event', event: message.event } : { to: 'page', type: 'scan-state', on: message.on };
+    if (sender.tab?.id !== undefined) void chrome.tabs.sendMessage(sender.tab.id, passed, message.type === 'scan-event' ? { frameId: 0 } : {}).catch(() => {});
+    return;
+  }
+  if (message.type === 'spell') {
+    // Without the spelling the card still works, just less well, so a problem here is not shown.
+    spellOut(message.sentence, sender.tab?.url).then(reply, () => reply(null));
+    return true;
+  }
   const query = checked(message.query);
   if (!query) { reply(null); return; }
   answerLookup(query, sender.tab?.url).then(reply, (error) => { console.error('Lookup failed', error); reply(null); });
@@ -79,6 +108,7 @@ chrome.runtime.onMessage.addListener((message: Request | EngineRequest, sender, 
 });
 
 chrome.runtime.onConnect.addListener((port) => {
+  if (port.name === 'scan') { readScreen(port, startEngine, async (url) => isOff(url, await currentSettings())); return; }
   const stop = new AbortController();
   port.onDisconnect.addListener(() => stop.abort());
   const send = (message: PortReply) => { if (!stop.signal.aborted) port.postMessage(message); };

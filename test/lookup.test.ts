@@ -56,11 +56,28 @@ test('in plain kana, everyday words come before rare ones', () => {
   assert.match(first('どう'), /how/);
   assert.match(first('くれる'), /to give/);
   assert.match(first('ある'), /to be/);
+  assert.match(first('なりました'), /to become/);
+  assert.match(first('いました'), /to be \(of animate/);
+  assert.match(first('して'), /to do/);
   assert.match(first('こと'), /thing/);
   assert.match(first('だけ'), /only/);
   assert.match(first('はし'), /bridge/);
   assert.match(first('はな'), /flower/);
   assert.ok(word('そう').candidates.some((c) => /in that way/.test(c.senses.map((s) => s.gloss).join())));
+});
+
+test('small words in a sentence keep their everyday meaning', () => {
+  const glosses = (sentence: string) => Object.fromEntries(phrase(sentence).map((p) => [p.text, p.gloss]));
+  const singer = glosses('魚屋さんと鳥のような声の歌手は有名になりました');
+  assert.match(singer['さんと'], /^Mr/);
+  assert.match(singer['ような'], /^like/);
+  assert.match(singer['なりました'], /^to become/);
+  assert.match(glosses('子がいました')['いました'], /^to be/);
+  assert.match(glosses('うん、おいしい')['うん'], /^yes/);
+  assert.match(glosses('空に虹が出た')['虹が'], /^rainbow/);
+  assert.match(glosses('何をしているんだろう')['んだろう'], /^I wonder/);
+  assert.equal(glosses('わっせわっせ')['せ'], '');
+  assert.match(glosses('雨が降ったような気がする')['ような気がする'], /^I feel/);
 });
 
 test('gaps in the dictionary are named', () => {

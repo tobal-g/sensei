@@ -1,4 +1,4 @@
-// Builds the extension into dist/. Downloads and packs the dictionaries first if they are missing.
+// Builds the extension into dist/. Downloads the dictionaries and the text reader first if they are missing.
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs';
@@ -9,7 +9,7 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 process.chdir(root);
 const out = process.env.SENSEI_OUT ?? 'dist';
 
-if (!existsSync('data/dict.bin') || !existsSync('data/kanji.json')) execFileSync(process.execPath, ['scripts/build-data.mjs'], { stdio: 'inherit' });
+if (!['dict.bin', 'kanji.json', 'scan/find.onnx', 'scan/read.onnx', 'scan/letters.json'].every((file) => existsSync(`data/${file}`))) execFileSync(process.execPath, ['scripts/build-data.mjs'], { stdio: 'inherit' });
 
 rmSync(out, { recursive: true, force: true });
 mkdirSync(`${out}/data`, { recursive: true });
@@ -31,7 +31,7 @@ await Promise.all([
   build({ ...shared, format: 'iife', entryPoints: { content: 'src/content/index.ts' } }),
   build({
     ...shared, format: 'esm',
-    entryPoints: { background: 'src/background/index.ts', engine: 'src/engine/page.ts', popup: 'src/pages/popup.ts', options: 'src/pages/options.ts', reader: 'src/reader/index.ts' },
+    entryPoints: { background: 'src/background/index.ts', engine: 'src/engine/page.ts', scan: 'src/scan/worker.ts', popup: 'src/pages/popup.ts', options: 'src/pages/options.ts', reader: 'src/reader/index.ts' },
   }),
 ]);
 
@@ -39,6 +39,8 @@ const pdfjs = 'node_modules/pdfjs-dist';
 cpSync('static', out, { recursive: true });
 cpSync('data/dict.bin', `${out}/data/dict.bin`);
 cpSync('data/kanji.json', `${out}/data/kanji.json`);
+cpSync('data/scan', `${out}/scan`, { recursive: true });
+for (const type of ['mjs', 'wasm']) cpSync(`node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.${type}`, `${out}/scan/ort-wasm-simd-threaded.${type}`);
 cpSync('node_modules/kuromoji/dict', `${out}/data/tokenizer`, { recursive: true });
 for (const folder of ['cmaps', 'standard_fonts', 'wasm', 'iccs']) {
   // quickjs runs scripts embedded in PDFs, which this reader never does.

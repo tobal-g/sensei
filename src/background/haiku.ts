@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import type { Card, ChatTurn, Explanation, Query } from '../types';
-import { CARD_SYSTEM, cardPrompt, chatSystem, parseCard, withoutEmoji } from './prompts';
+import { readSpelling, type Piece } from '../spelling';
+import { CARD_SYSTEM, SPELL_SYSTEM, cardPrompt, chatSystem, parseCard, withoutEmoji } from './prompts';
 
 declare const __API_BASE__: string;
 
@@ -61,6 +62,11 @@ export async function chat(apiKey: string, card: Card, query: Query, explanation
   const text = withoutEmoji(await stream(apiKey, chatSystem(card, query, explanation), messages, signal, (soFar) => onText(withoutEmoji(soFar)))).trim();
   if (!text) throw new HaikuError('Haiku sent an empty answer. Try again.');
   return text;
+}
+
+/** The words in a kana sentence. Null when the answer does not fit the sentence. */
+export async function spell(apiKey: string, sentence: string): Promise<Piece[] | null> {
+  return readSpelling(await stream(apiKey, SPELL_SYSTEM, [{ role: 'user', content: sentence }], AbortSignal.timeout(20_000), () => {}), sentence);
 }
 
 /** Costs nothing: asks for the model's details, which fails if the key is wrong. */

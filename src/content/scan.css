@@ -1,0 +1,16 @@
+:host { all: initial; }
+.mark { position: absolute; pointer-events: auto; cursor: text; touch-action: none; }
+.mark.vertical { cursor: vertical-text; }
+.line, .chosen { position: absolute; border-radius: 3px; pointer-events: none; }
+.line { background: rgb(74 118 230 / .13); }
+.mark:hover .line { background: rgb(74 118 230 / .2); }
+.chosen { background: rgb(74 118 230 / .34); }
+.found { position: absolute; border-radius: 4px; background: rgb(74 118 230 / .1); animation: wait 1s ease-in-out infinite alternate; }
+@keyframes wait { from { opacity: .35; } to { opacity: 1; } }
+.note {
+  position: absolute; left: 50%; bottom: 20px; translate: -50% 0; max-width: calc(100% - 32px); padding: 7px 14px; border-radius: 999px;
+  background: rgb(27 29 34 / .92); color: #fff; font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Noto Sans", sans-serif; text-align: center;
+  box-shadow: 0 4px 16px rgb(0 0 0 / .25); transition: opacity .25s;
+}
+.note.gone { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .found { animation: none; } .note { transition: none; } }

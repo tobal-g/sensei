@@ -1,8 +1,10 @@
 // Turns JMdict and KANJIDIC2 into the two files the extension searches:
 //   data/dict.bin    every entry plus a sorted key index, read with a binary search
 //   data/kanji.json  meanings, readings and common words for each kanji
+// and downloads the two models that read text in pictures into data/scan/.
 // The source files are downloaded once and kept in data/.
 import { existsSync, readFileSync, writeFileSync, mkdirSync, renameSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -11,6 +13,13 @@ const DATA = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'data
 const SOURCES = {
   'JMdict_e_examp.gz': 'https://www.edrdg.org/pub/Nihongo/JMdict_e_examp.gz',
   'kanjidic2.xml.gz': 'https://www.edrdg.org/kanjidic/kanjidic2.xml.gz',
+};
+/** Fixed versions, checked after downloading, so every build reads pictures the same way. */
+const READER = 'https://huggingface.co/muscgab/manga-ocr-charspot/resolve/2727722459d7878ea17440ca8e47612179ba47cc/small';
+const MODELS = {
+  'find.onnx': ['https://huggingface.co/PaddlePaddle/PP-OCRv6_small_det_onnx/resolve/28fe5895c24fd108c19eb3e8479f4ab385fbfc62/inference.onnx', 'd73e0058b7a8086bbd57f3d10b8bcd4ff95363f67e06e2762b5e814fe9c9410e'],
+  'read.onnx': [`${READER}/model_q8_fast.onnx`, '5243890307a9657917bffb42a8151f2c8ab5d4a0114834bb4deeecc2f01e7d32'],
+  'letters.json': [`${READER}/vocab.json`, '9f72fc7852b1432bcb61b3b94b2e4cd8abef52b01e9051550a6a3070e2b314d5'],
 };
 const MAX_GLOSSES = 4;
 
@@ -24,6 +33,20 @@ async function source(name) {
     renameSync(`${file}.part`, file);
   }
   return gunzipSync(readFileSync(file)).toString('utf8');
+}
+
+async function downloadModels() {
+  mkdirSync(path.join(DATA, 'scan'), { recursive: true });
+  await Promise.all(Object.entries(MODELS).map(async ([name, [url, sha256]]) => {
+    const file = path.join(DATA, 'scan', name);
+    if (existsSync(file)) return;
+    console.log(`Downloading ${url}`);
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`${url} answered ${res.status}`);
+    const bytes = Buffer.from(await res.arrayBuffer());
+    if (createHash('sha256').update(bytes).digest('hex') !== sha256) throw new Error(`${url} is not the expected file`);
+    writeFileSync(file, name === 'letters.json' ? JSON.stringify(JSON.parse(bytes.toString('utf8')).characters) : bytes);
+  }));
 }
 
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
@@ -143,7 +166,7 @@ function kanjiTable(xml, parsed) {
 }
 
 mkdirSync(DATA, { recursive: true });
-const [jmdict, kanjidic] = await Promise.all([source('JMdict_e_examp.gz'), source('kanjidic2.xml.gz')]);
+const [jmdict, kanjidic] = await Promise.all([source('JMdict_e_examp.gz'), source('kanjidic2.xml.gz'), downloadModels()]);
 const parsed = [...jmdict.matchAll(/<entry>\s*<ent_seq>(\d+)<\/ent_seq>(.*?)<\/entry>/gs)].map((m) => parseEntry(m[2], Number(m[1])));
 if (parsed.length < 200_000) throw new Error(`Only ${parsed.length} entries found, JMdict looks incomplete`);
 const kanji = kanjiTable(kanjidic, parsed);

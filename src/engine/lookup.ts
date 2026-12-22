@@ -116,8 +116,10 @@ export class Engine {
 
     const isTokenLemma = (m: Match) => token !== undefined && (m.lemma === token.basic_form || m.entry.k.includes(token.basic_form));
     const reading = toHiragana(token?.surface_form === text ? token.reading ?? '' : '');
+    // Even alone, して is する and not the rare noun 仕手.
+    const isKanaVerb = token?.pos === '動詞' && !KANJI.test(text);
     const score = (m: Match) =>
-      (hasContext && isTokenLemma(m) ? 40 : 0) + (m.steps.length ? 0 : 30) + (reading && m.entry.r.some(([r]) => toHiragana(r) === reading) ? 20 : 0) +
+      (isTokenLemma(m) ? (hasContext ? 40 : isKanaVerb ? 30 : 0) : 0) + this.fits(m.entry, token) - oddSpelling(m) + (m.steps.length ? 0 : 30) + (reading && m.entry.r.some(([r]) => toHiragana(r) === reading) ? 20 : 0) +
       (this.usuallyKana(m.entry) === !KANJI.test(text) ? 2 : 0) + (KANJI.test(text) ? 0 : this.kanaBonus(m.entry)) + (99 - m.entry.f) / 10;
     matches.sort((a, b) => score(b) - score(a));
 
@@ -144,8 +146,16 @@ export class Engine {
     if (entry.f >= 99 || !this.usuallyKana(entry)) return 0;
     const { p } = entry.s[0];
     if (p.some((code) => SMALL_WORDS.has(code))) return 12;
+    // Newspapers count every なる as 生る "to bear fruit". Words with many meanings are the everyday ones.
+    if (p.some((code) => code.startsWith('v'))) return 6 + Math.min(entry.s.length, 5);
     // Some particles also have rare uses, such as こと in commands, which must not beat the common noun.
-    return p.includes('prt') ? 4 : p.some((code) => code.startsWith('v') || code === 'adj-pn') ? 6 : 0;
+    return p.includes('prt') ? 4 : p.includes('adj-pn') ? 6 : 0;
+  }
+
+  /** The tokenizer knows an interjection or an ending such as さん when it sees one. */
+  private fits(entry: Entry, token: Token | undefined): number {
+    const wanted = token?.pos === '感動詞' ? 'int' : token?.pos_detail_1 === '接尾' ? 'suf' : null;
+    return wanted && entry.s[0].p.includes(wanted) ? 15 : 0;
   }
 
   private usuallyKana = (entry: Entry) => !entry.k.length || (entry.s[0].m?.includes('uk') ?? false);
@@ -227,20 +237,24 @@ export class Engine {
       const candidates = this.matches(text).filter((m) => {
         if (length === 1) return !hasGrammar(m);
         const sameWord = m.lemma === token.basic_form || (m.suffix !== undefined && m.lemma === token.surface_form + m.suffix);
-        if (sameWord) return m.steps.length > 0;
+        // よう in ような only says what something is like. It is not the noun 陽 "the positive".
+        if (sameWord) return m.steps.length > 0 && !(token.pos_detail_1 === '非自立' && m.steps.at(-1) === 'な');
         // A longer word in the dictionary, such as 一緒に or 気になる. It has to be a known one, so particles are not swallowed by chance.
         if (['助詞', '助動詞'].includes(last.pos) && !m.steps.length && text.length <= 2) return false;
         if (hasGrammar(m) || isBareForm(m.steps) || m.steps.at(-1) === 'な') return false;
-        return m.entry.f < 99 || (m.entry.s[0].p.includes('exp') && text.length > 3);
+        return m.entry.f < 99 || m.entry.s[0].p.includes('adj-pn') || (m.entry.s[0].p.includes('exp') && text.length > 3);
       });
       if (!candidates.length) continue;
       const read = this.read(tokens.slice(i, i + length));
       const score = (m: Match) => (m.lemma === token.basic_form ? 40 : 0) + (m.steps.length ? 0 : 20) +
-        (m.entry.r.some(([r]) => toHiragana(r) === read) ? 20 : 0) + (this.usuallyKana(m.entry) === !KANJI.test(text) ? 2 : 0) + (99 - m.entry.f) / 10 - m.steps.length;
+        (m.entry.r.some(([r]) => toHiragana(r) === read) ? 20 : 0) + (this.usuallyKana(m.entry) === !KANJI.test(text) ? 2 : 0) +
+        (KANJI.test(text) ? 0 : this.kanaBonus(m.entry)) + (length === 1 ? this.fits(m.entry, token) : 0) - oddSpelling(m) + (99 - m.entry.f) / 10 - m.steps.length;
       const best = candidates.sort((a, b) => score(b) - score(a))[0];
       const [sense] = usable(best.entry.s, best.classes);
+      // A single kana that is left over is a sound, not a noun that is normally written with a kanji.
+      const leftOver = text.length === 1 && !KANJI.test(text) && !this.usuallyKana(best.entry);
       return {
-        part: { text, reading: read, gloss: sense.g[0], notes: notesFor(best.steps) },
+        part: { text, reading: read, gloss: leftOver ? '' : sense.g[0], notes: notesFor(best.steps) },
         length,
       };
     }
@@ -249,6 +263,12 @@ export class Engine {
 
   private read = (tokens: Token[]) => tokens.map((t) => toHiragana(t.reading ?? t.surface_form)).join('');
 }
+
+/** 虹 is a rainbow. Some people also write it for 二次, which the dictionary lists only so that it can be found. */
+const oddSpelling = ({ entry, lemma, suffix }: Match) => {
+  const base = suffix ? lemma.slice(0, -suffix.length) : lemma;
+  return KANJI.test(base) && !entry.k.includes(base) ? 25 : 0;
+};
 
 /** Leaves out meanings no longer in use, unless there is nothing else. */
 function usable(senses: Sense[], classes: number): Sense[] {

@@ -1,13 +1,14 @@
 # Sensei
 
-A personal Chrome extension for learning Japanese. Select a kanji, a word or a sentence and a card explains it: what it means, how it is built, and one example. The English stays hidden until you ask for it.
+A personal Chrome extension for learning Japanese. Select a kanji, a word or a sentence, also in manga and other pictures, and a card explains it: what it means, how it is built, and one example. The English stays hidden until you ask for it.
 
 ## How it works
 
 1. **The dictionary answers first.** It is part of the extension, so the card appears at once and works offline.
 2. **Claude Haiku fills the gaps.** It is asked only when a word has several meanings, could be more than one word, or has no example, and for phrases and sentences.
 3. **Answers are saved.** Selecting the same thing again is instant and costs nothing.
-4. **The box at the bottom of every card** is for follow-up questions. Chats are saved too, and are there when you look the same thing up again.
+4. **Pictures are read on your Mac.** Hold Option and the text in manga, picture books and scanned pages can be clicked and selected, both vertical and horizontal. Furigana is skipped.
+5. **The box at the bottom of every card** is for follow-up questions. Chats are saved too, and are there when you look the same thing up again.
 
 ## Install on a Mac
 
@@ -25,7 +26,7 @@ You need [Node.js](https://nodejs.org) 22 or newer. If you were given a ready-ma
    npm run build
    ```
 
-   The first build downloads the dictionaries and puts the extension in `dist`.
+   The first build downloads the dictionaries and the models that read pictures, and puts the extension in `dist`. It takes about 110 MB.
 
 3. Open `chrome://extensions` and turn on **Developer mode** (top right).
 4. Click **Load unpacked** and choose the `dist` folder. Keep the folder where it is, because Chrome runs the extension from there.
@@ -41,7 +42,9 @@ To update, replace the files in the same folder and press the reload arrow on `c
 | Look something up | Select it, or double-click a word |
 | Look something up in Google Docs | Drag over it with the mouse. Select the whole phrase for the best answer. A double-click there selects one character, so it shows a single kanji |
 | Close the card | Press Escape or click elsewhere. Once you have started typing or chatting, clicking elsewhere keeps the card open |
-| Look up text you cannot select | Click the toolbar button and type or paste it |
+| Read text in a picture | Hold Option. Click a word, or drag over a phrase. The card stays when you let go |
+| Keep reading pictures | Tap Option once. New pages are read as you turn them. Tap it again, or press Escape, to stop. The toolbar button can start it too |
+| Look up something you heard or see elsewhere | Click the toolbar button and type or paste it |
 | Read a PDF | With the PDF open in Chrome, click the toolbar button, then the button that opens it in the reader. You can also drop a file on the reader |
 | Read files on your Mac | On `chrome://extensions`, open Sensei's **Details** and turn on **Allow access to file URLs** |
 | Turn it off for a site | Click the toolbar button on that site |
@@ -50,16 +53,20 @@ To update, replace the files in the same folder and press the reload arrow on `c
 
 - Dictionary lookups never leave your Mac.
 - When Haiku is needed, the selected text and its sentence go to Anthropic, along with any chat about that card. Nothing else about the page is sent, such as its address.
+- Pictures never leave your Mac. A picture of the visible page is taken only while you read pictures, and is kept in memory only.
+- Text printed only in kana, as in children's books, is hard to split into words. When you point at such a sentence in a picture, Haiku gets that sentence to work out its words and their normal spelling.
 - Text over 100 characters is sent only after a click. Automatic requests can be turned off in the settings.
 - The API key is stored unencrypted in your Chrome profile. Web pages cannot read it. Use a separate key with a low spending limit.
 - Saved answers and chats stay in your Chrome profile and can be deleted in the settings.
 
 ## Limits
 
-- Text inside images, such as manga and scanned PDFs, cannot be selected, so it is not supported yet.
+- Reading pictures makes mistakes, mostly with handwriting, sound effects, decorated titles and very small text. Zooming in helps. If a card looks odd, compare its title with the page.
+- The first picture after starting Chrome takes a few seconds, because the reader has to load. After that, a new page usually takes a couple of seconds, and a page it has just read is instant.
+- Option does nothing special while you type in a text field, so accents still work.
 - Chrome's own PDF viewer does not let extensions see the selection. Use the included reader.
 - Google Docs draws its text as a picture and only hands over what you selected, not the sentence around it. For a single word, the card shows the likely meaning. This relies on how Google Docs works today, so a change by Google could break it. If it does, paste the text into the toolbar popup.
-- Other apps that draw their text as a picture do not share the selection. Paste the text into the toolbar popup.
+- Other sites that draw their text as a picture do not share the selection. Hold Option there.
 - Chrome does not allow extensions on its own pages or in the Chrome Web Store.
 
 ## Development
@@ -67,18 +74,22 @@ To update, replace the files in the same folder and press the reload arrow on `c
 | Command | What it does |
 | --- | --- |
 | `npm run typecheck` | Checks the types |
-| `npm test` | Tests the dictionary, grammar and prompts |
+| `npm test` | Tests the dictionary, grammar, prompts and text selection in pictures |
 | `npm run e2e` | Tests the built extension in Chromium against a stand-in for the Claude API. Needs [Playwright](https://playwright.dev) installed globally |
-| `npm run e2e -- --google-docs` | Runs the Google Docs checks on a public sample document on the real site |
-| `npm run data` | Downloads the dictionaries again |
+| `node test/e2e/run.mjs --pictures` | Runs only the checks of text in pictures |
+| `node test/e2e/run.mjs --google-docs` | Runs the Google Docs checks on a public sample document on the real site |
+| `npm run data` | Downloads the dictionaries and models again |
 | `node scripts/try.mjs 通って ジムに通ってみたいです` | Prints the instant card for a selection in a sentence |
 
 - `src/engine`: dictionary, word splitting, verb forms and grammar
 - `src/background`: Haiku requests, prompts and saved answers
-- `src/content`: reading the selection and placing the card
+- `src/scan`: finding and reading text in pictures
+- `src/content`: reading the selection, choosing text in pictures and placing the card
 - `src/ui`: the card
 - `src/reader`, `src/pages`: the PDF reader, popup and settings
 
 ## Credits
 
 Dictionary data comes from [JMdict and KANJIDIC2](https://www.edrdg.org/), the property of the [Electronic Dictionary Research and Development Group](https://www.edrdg.org/edrdg/licence.html), used under the group's licence. Example sentences come from the [Tatoeba project](https://tatoeba.org) (CC BY 2.0 FR). Words are split with [kuromoji.js](https://github.com/takuyaa/kuromoji.js), and PDFs are drawn with [PDF.js](https://mozilla.github.io/pdf.js/).
+
+Text in pictures is found with PP-OCRv6 from [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) and read with [CharSpot](https://huggingface.co/muscgab/manga-ocr-charspot), both under the Apache License 2.0. They run in [ONNX Runtime Web](https://onnxruntime.ai) (MIT).

@@ -92,3 +92,13 @@ export interface LookupReply { card: Card; mode: ExplainMode; explanation?: Expl
 export const AUTO_LIMIT = 100;
 /** Selections longer than this are treated as copying, not as a question. */
 export const MAX_SELECTION = 600;
+
+/** Left, top, right, bottom. */
+export type Box = [number, number, number, number];
+
+/** Text found in a picture: a speech bubble, a paragraph or a sound effect. */
+export interface ScannedText {
+  /** In reading order. */
+  letters: { text: string; box: Box }[];
+  vertical: boolean;
+}

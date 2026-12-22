@@ -6,7 +6,7 @@ const listen = (server) => new Promise((resolve) => server.listen(0, '127.0.0.1'
  * Stands in for Anthropic: answers in the real streaming format and keeps every request for the tests to check.
  * Each group of tests has its own key, so groups can run at the same time.
  */
-export async function fakeAnthropic() {
+export async function fakeAnthropic(words = {}) {
   const accounts = new Map();
   const account = (key) => {
     if (!accounts.has(key)) accounts.set(key, { requests: [], state: { delay: 15, fail: null } });
@@ -14,6 +14,7 @@ export async function fakeAnthropic() {
   };
   const reply = (body) => {
     const last = body.messages.at(-1).content;
+    if (body.system.startsWith('You prepare text')) return words[last] ?? 'I do not know this text.';
     if (body.system.startsWith('You are a patient') && last.includes('行く')) return 'Yes. ジムに行く fits a single visit: 今日ジムに行く, "I\'m going to the gym today".';
     if (body.system.startsWith('You are a patient')) return `Good question. ジムに通う already means you go often, so 毎日 is optional. \u{1F600}`;
     if (last.includes('PICK')) return 'PICK: 1.2\nMEANING: to go somewhere regularly, as part of your routine\nINSIGHT: ジムに行く is just going to the gym. ジムに通う means you\'re a regular. The place takes に. \u{1F4AA}\nWATCH: 通って can also be read とおって, from 通る "to pass through". ジムに tells you it\'s かよって.\nEXAMPLE: -\nENGLISH: -';
@@ -104,12 +105,14 @@ export const DOCS = `<!doctype html><html lang="en"><meta charset="utf-8"><title
 
 export async function site() {
   const pdf = { data: null };
+  const pictures = new Map();
   const pages = { '/notes': NOTES, '/hostile': HOSTILE, '/chinese': '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><p id="t">我们明年搬家</p></html>', '/frame': '<!doctype html><meta charset="utf-8"><iframe src="/notes" width="900" height="700"></iframe>' };
   const server = http.createServer((req, res) => {
     const { pathname } = new URL(req.url, 'http://x');
     if (pathname === '/notes.pdf') return res.writeHead(200, { 'content-type': 'application/pdf' }).end(pdf.data);
+    if (pictures.has(pathname)) return res.writeHead(200, { 'content-type': 'image/png' }).end(pictures.get(pathname));
     if (pages[pathname]) return res.writeHead(200, { 'content-type': 'text/html' }).end(pages[pathname]);
     res.writeHead(404).end();
   });
-  return { url: await listen(server), pdf, close: () => server.close() };
+  return { url: await listen(server), pdf, pictures, pages, close: () => server.close() };
 }

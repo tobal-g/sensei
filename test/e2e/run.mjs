@@ -1,4 +1,5 @@
 // Drives the built extension in Chromium with real mouse selections. Pass --shots <folder> to save pictures of each state.
+// Pass --pictures to run only the checks of text in pictures, which keep every processor busy for a while.
 // Pass --google-docs to run only the Google Docs checks, on a public sample document on the real site.
 import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
@@ -6,18 +7,20 @@ import { createRequire } from 'node:module';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { WORDS, pictureChecks } from './pictures.mjs';
 import { DOCS, DOCS_TEXT, fakeAnthropic, site } from './servers.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const realDocs = process.argv.includes('--google-docs');
+const pictures = process.argv.includes('--pictures');
 const shots = process.argv.includes('--shots') ? process.argv[process.argv.indexOf('--shots') + 1] : null;
 if (shots) mkdirSync(shots, { recursive: true });
 // A stuck browser should fail the run, not hang it.
 setTimeout(() => { console.log('FAIL  the whole run took more than 70 seconds'); process.exit(1); }, 70_000).unref();
 
-const api = await fakeAnthropic();
+const api = await fakeAnthropic(WORDS);
 const web = await site();
-const extension = path.resolve(realDocs ? 'dist-test/extension-docs' : 'dist-test/extension');
+const extension = path.resolve(`dist-test/extension${realDocs ? '-docs' : pictures ? '-pictures' : ''}`);
 execFileSync(process.execPath, ['scripts/build.mjs'], { env: { ...process.env, SENSEI_OUT: extension, SENSEI_API_BASE: api.url }, stdio: 'inherit' });
 // The card is closed to web pages. Open it here so the test can look inside.
 for (const name of ['content.js', 'options.js', 'reader.js']) {
@@ -188,6 +191,7 @@ async function docsChecks({ context, page, account, check }) {
 }
 
 if (realDocs) await group('docs', { saveKey: true }, docsChecks);
+else if (pictures) await group('pictures', { saveKey: true }, (tools) => pictureChecks({ ...tools, web, snap, card, text, finished }));
 else await Promise.all([
 group('docs', { saveKey: true }, docsChecks),
 
@@ -514,7 +518,7 @@ group('pages', { saveKey: true }, async ({ context, page, home, account, setSett
 ]);
 
 // On its own, so the other browsers do not slow it down.
-if (!realDocs) await group('speed', { saveKey: false }, async ({ page, check, note }) => {
+if (!realDocs && !pictures) await group('speed', { saveKey: false }, async ({ page, check, note }) => {
   await check('fast: from releasing the mouse to a card on screen', async () => {
     await page.bringToFront();
     // The first lookup also waits for the dictionary to load, which happens once per browser start.

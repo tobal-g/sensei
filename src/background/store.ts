@@ -1,4 +1,5 @@
 import type { Card, ChatTurn, Explanation, Query } from '../types';
+import type { Piece } from '../spelling';
 import { PROMPT_VERSION } from './prompts';
 
 /** Saved answers and chats. They stay in this browser profile. */
@@ -33,6 +34,9 @@ export function cardKey(card: Card, query: Query): string {
 const answerKey = (key: string) => `${PROMPT_VERSION}|${key}`;
 export const savedAnswer = (key: string) => run<Explanation | undefined>('answers', 'readonly', (s) => s.get(answerKey(key)));
 export const saveAnswer = (key: string, explanation: Explanation) => run('answers', 'readwrite', (s) => s.put(explanation, answerKey(key)));
+const spellingKey = (sentence: string) => answerKey(`spelling|${sentence}`);
+export const savedSpelling = (sentence: string) => run<Piece[] | undefined>('answers', 'readonly', (s) => s.get(spellingKey(sentence)));
+export const saveSpelling = (sentence: string, pieces: Piece[]) => run('answers', 'readwrite', (s) => s.put(pieces, spellingKey(sentence)));
 /** Answers from earlier prompts are never shown again. Chats have no version and stay. */
 export const dropOldAnswers = () => Promise.all([IDBKeyRange.upperBound(answerKey(''), true), IDBKeyRange.lowerBound(answerKey('\uffff'))].map((old) => run('answers', 'readwrite', (s) => s.delete(old))));
 export const savedChat = async (key: string) => (await run<ChatTurn[] | undefined>('chats', 'readonly', (s) => s.get(key))) ?? [];

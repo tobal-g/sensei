@@ -1,4 +1,4 @@
-import type { Request } from '../messages';
+import type { PageRequest, Request } from '../messages';
 import { readSettings, saveSettings } from '../settings';
 import type { LookupReply } from '../types';
 import { CardView } from '../ui/card-view';
@@ -43,6 +43,18 @@ if (url && /^https?:$/.test(url.protocol)) {
   box.addEventListener('change', async () => {
     const others = (await readSettings()).offSites.filter((s) => s !== url.hostname);
     await saveSettings({ offSites: box.checked ? others : [...others, url.hostname] });
+  });
+}
+
+// The same as tapping the key, for when the page does not hear the keyboard.
+const ownPage = url?.origin === new URL(chrome.runtime.getURL('')).origin;
+if (tab?.id !== undefined && url && (/^(https?|file):$/.test(url.protocol) || ownPage)) {
+  const { id } = tab;
+  $('scan').hidden = (await readSettings()).offSites.includes(url.hostname);
+  $('scan-key').textContent = `(${/Mac/.test(navigator.platform) ? 'Option' : 'Alt'} key)`;
+  $('scan').addEventListener('click', () => {
+    chrome.tabs.sendMessage<PageRequest>(id, { to: 'page', type: 'scan-event', event: 'tap' }, { frameId: 0 })
+      .then(() => window.close(), () => { $('scan').textContent = 'Reload the page first, then try again'; });
   });
 }
 

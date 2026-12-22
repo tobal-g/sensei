@@ -2,7 +2,7 @@ import { MAX_SELECTION, type Query } from '../types';
 
 const KANA = /[\p{Script=Hiragana}\p{Script=Katakana}]/u;
 const JAPANESE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
-const SENTENCE_END = /[。！？!?\u0001]/;
+export const SENTENCE_END = /[。！？!?\u0001]/;
 /** How far to look for the start and end of the sentence. */
 const REACH = 160;
 const HARD_BREAK = '\u0001';
