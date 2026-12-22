@@ -174,7 +174,6 @@ async function docsChecks({ context, page, account, check }) {
 
   await check('Google Docs: chat keeps its typing, then gives the keyboard back', async () => {
     await drag('通って');
-    await card(page).getByText(/the chat|Chat about/).click();
     const input = card(page).getByLabel('Follow-up question');
     await input.click();
     await page.keyboard.type('Why?');
@@ -200,7 +199,7 @@ group('cards', { saveKey: false }, async ({ context, page, home, key, account, c
 
   await check('a word the dictionary solves: no Form line, no Haiku', async () => {
     const shown = await text(page);
-    for (const part of ['引っ越して', 'ひっこして', 'Verb, て form of 引っ越す (ひっこす)', 'Meaning: to move (house); to change residence', 'Kanji: 引 pull, tug + 越 surpass, cross over', 'Example: 去年の秋、私たちはニューヨークに引っ越した。', 'Show English', 'Chat about this further']) assert.ok(shown.includes(part), `missing "${part}" in:\n${shown}`);
+    for (const part of ['引っ越して', 'ひっこして', 'Verb, て form of 引っ越す (ひっこす)', 'Meaning: to move (house); to change residence', 'Kanji: 引 pull, tug + 越 surpass, cross over', 'Example: 去年の秋、私たちはニューヨークに引っ越した。', 'Show English', 'Add an API key to ask questions']) assert.ok(shown.includes(part), `missing "${part}" in:\n${shown}`);
     assert.doesNotMatch(shown, /Form:/);
     assert.doesNotMatch(shown, /We moved/);
     await card(page).getByText('Show English').click();
@@ -211,7 +210,7 @@ group('cards', { saveKey: false }, async ({ context, page, home, key, account, c
   await check('without a key: dictionary only, and nothing is sent', async () => {
     await select(page, '#s2', '通って');
     await card(page).getByText('かよって', { exact: true }).waitFor();
-    assert.match(await text(page), /Add an API key/);
+    assert.equal((await text(page)).match(/Add an API key/g).length, 1, 'one line about the key is enough');
     assert.equal(account.requests.length, 0);
   });
 
@@ -239,6 +238,9 @@ group('cards', { saveKey: false }, async ({ context, page, home, key, account, c
     assert.doesNotMatch(shown, /Kanji:|Form:/);
     assert.doesNotMatch(shown, /\p{Emoji_Presentation}/u);
     await snap(page, '2-haiku');
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await snap(page, '2-haiku-dark');
+    await page.emulateMedia({ colorScheme: 'light' });
   });
 
   await check('the request to Haiku is well formed', () => {
@@ -278,7 +280,6 @@ group('chat', { saveKey: true }, async ({ page, account, check }) => {
   await check('chat: asks, streams, sends with Enter, and keeps page shortcuts out of it', async () => {
     await select(page, '#s2', '通って');
     await card(page).getByText('Meaning here:').waitFor();
-    await card(page).getByText('Chat about this further').click();
     const input = card(page).getByLabel('Follow-up question');
     await page.evaluate(() => { window.keys = []; });
     await input.pressSequentially('Can I say it with 毎日?');
@@ -313,9 +314,30 @@ group('chat', { saveKey: true }, async ({ page, account, check }) => {
     await card(page).waitFor({ state: 'detached' });
   });
 
+  await check('the question box is there at once, small, and leaves the keyboard to the page', async () => {
+    await select(page, '#s1', '引っ越して');
+    const input = card(page).getByLabel('Follow-up question');
+    await input.waitFor();
+    assert.doesNotMatch(await text(page), /Chat about|Continue the chat/);
+    assert.ok((await card(page).locator('form').boundingBox()).height <= 30);
+    assert.equal(await page.evaluate(() => document.activeElement.tagName), 'BODY');
+    assert.ok(await card(page).getByText('Send').isHidden());
+    await snap(page, '4-box');
+    await page.mouse.click(5, 5);
+    await card(page).waitFor({ state: 'detached' });
+    await select(page, '#s1', '引っ越して');
+    await input.click();
+    await page.keyboard.type('Why');
+    await card(page).getByText('Send').waitFor();
+    await page.mouse.click(5, 5);
+    await page.waitForTimeout(150);
+    assert.equal(await input.inputValue(), 'Why', 'clicking away must not lose a question being written');
+    await page.keyboard.press('Escape');
+    await card(page).waitFor({ state: 'detached' });
+  });
+
   await check('a chat is still there next time', async () => {
     await select(page, '#s2', '通って');
-    await card(page).getByText('Continue the chat').click();
     await card(page).getByText('Can I say it with').waitFor();
     await page.keyboard.press('Escape');
   });
@@ -323,7 +345,6 @@ group('chat', { saveKey: true }, async ({ page, account, check }) => {
   await check('Enter that confirms a word in a Japanese keyboard does not send', async () => {
     const before = account.requests.length;
     await select(page, '#s2', '通って');
-    await card(page).getByText('Continue the chat').click();
     await card(page).getByLabel('Follow-up question').fill('まいにち');
     await page.evaluate(() => document.querySelector('sensei-card').shadowRoot.querySelector('textarea').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, composed: true, cancelable: true })));
     await page.waitForTimeout(200);

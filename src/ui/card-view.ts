@@ -20,16 +20,17 @@ export class CardView {
   private waiting = false;
   private port?: chrome.runtime.Port;
   private timer?: number;
-  chatting = false;
+  private readonly input = h('textarea', { rows: 1, placeholder: 'Ask a follow-up question', maxLength: 2000 });
+  private asked = false;
 
   constructor(private readonly query: Query, private readonly reply: LookupReply, private readonly options: Options) {
     this.explanation = reply.explanation ?? {};
     this.status.setAttribute('role', 'status');
     this.element.append(this.header(), this.body, this.status, this.chatBox);
-    this.chatBox.append(this.chatLink());
+    this.drawChat();
     if (reply.mode === 'auto') this.begin(options.settle);
     else if (reply.mode === 'ask') this.status.replaceChildren(button(reply.card.kind === 'phrase' ? 'Explain this passage' : 'Explain this', () => this.begin(0)));
-    else if (reply.mode === 'no-key') this.status.replaceChildren('Add an API key for a full explanation. ', settingsButton());
+    else if (reply.mode === 'no-key') this.status.replaceChildren('Add an API key for a full explanation and questions. ', settingsButton());
     this.draw();
   }
 
@@ -38,6 +39,9 @@ export class CardView {
     this.port?.disconnect();
     this.element.remove();
   }
+
+  /** Whether closing now would throw away a question or a conversation. */
+  get chatting(): boolean { return this.asked || this.input.value.trim() !== ''; }
 
   private get card(): Card { return this.reply.card; }
 
@@ -178,21 +182,17 @@ export class CardView {
 
   // Chat
 
-  private chatLink(): HTMLElement {
-    const { length } = this.reply.chat;
-    return button(length ? 'Continue the chat' : 'Chat about this further', () => this.openChat());
-  }
-
-  private openChat() {
-    this.chatting = true;
+  /** The question box is there from the start, but never takes the focus by itself: the page may still need the keyboard. */
+  private drawChat() {
     if (!this.reply.canChat) {
-      this.chatBox.replaceChildren(h('p', { class: 'status' }, 'Chat needs an Anthropic API key. ', settingsButton()));
+      // Without a key, one line about it is enough.
+      if (this.reply.mode !== 'no-key') this.chatBox.append(h('p', { class: 'status' }, 'Add an API key to ask questions. ', settingsButton()));
       return;
     }
+    const { input } = this;
     const log = h('div', { class: 'log' }, ...this.reply.chat.map(turnRow));
     log.setAttribute('role', 'log');
     const problem = h('p', { class: 'status' });
-    const input = h('textarea', { rows: 1, placeholder: 'Ask a follow-up question', maxLength: 2000 });
     input.setAttribute('aria-label', 'Follow-up question');
     const send = h('button', { type: 'submit', class: 'send' }, 'Send');
     const form = h('form', {}, input, send);
@@ -207,6 +207,8 @@ export class CardView {
       const question = input.value.trim();
       if (!question || send.disabled) return;
       send.disabled = true;
+      this.asked = true;
+      input.focus({ preventScroll: true });
       problem.replaceChildren();
       const asked = turnRow({ role: 'user', text: question });
       const answer = turnRow({ role: 'assistant', text: '' });
@@ -228,12 +230,10 @@ export class CardView {
           answer.classList.toggle('working', !message.done);
           answer.scrollIntoView({ block: 'nearest' });
         }
-        if (message.type === 'error' || message.done) { send.disabled = false; input.focus({ preventScroll: true }); }
+        if (message.type === 'error' || message.done) send.disabled = false;
       });
     });
-    this.chatBox.replaceChildren(log, h('div', { class: 'ask' }, problem, form));
-    input.focus({ preventScroll: true });
-    form.scrollIntoView({ block: 'nearest' });
+    this.chatBox.append(log, h('div', { class: 'ask' }, problem, form));
   }
 }
 

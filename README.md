@@ -7,7 +7,7 @@ A personal Chrome extension for learning Japanese. Select a kanji, a word or a s
 1. **The dictionary answers first.** It is part of the extension, so the card appears at once and works offline.
 2. **Claude Haiku fills the gaps.** It is asked only when a word has several meanings, could be more than one word, or has no example, and for phrases and sentences.
 3. **Answers are saved.** Selecting the same thing again is instant and costs nothing.
-4. **"Chat about this further"** on any card lets you ask follow-up questions. Chats are saved too.
+4. **The box at the bottom of every card** is for follow-up questions. Chats are saved too, and are there when you look the same thing up again.
 
 ## Install on a Mac
 
@@ -40,7 +40,7 @@ To update, replace the files in the same folder and press the reload arrow on `c
 | --- | --- |
 | Look something up | Select it, or double-click a word |
 | Look something up in Google Docs | Drag over it with the mouse. Select the whole phrase for the best answer. A double-click there selects one character, so it shows a single kanji |
-| Close the card | Press Escape or click elsewhere. An open chat closes with Escape or the close button |
+| Close the card | Press Escape or click elsewhere. Once you have started typing or chatting, clicking elsewhere keeps the card open |
 | Look up text you cannot select | Click the toolbar button and type or paste it |
 | Read a PDF | With the PDF open in Chrome, click the toolbar button, then the button that opens it in the reader. You can also drop a file on the reader |
 | Read files on your Mac | On `chrome://extensions`, open Sensei's **Details** and turn on **Allow access to file URLs** |

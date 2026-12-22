@@ -42,14 +42,20 @@
 @keyframes dots { from { width: 0; } to { width: 1.2em; } }
 @media (prefers-reduced-motion: reduce) { .card .working::after { animation: none; } }
 
-.card .chat { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
-.card .turn { white-space: pre-wrap; margin-bottom: 10px; }
-.card .turn.user { background: var(--shade); border-radius: 10px; padding: 7px 11px; margin-left: 36px; width: fit-content; margin-inline-start: auto; }
+.card .chat { margin-top: 10px; }
+.card .chat:empty { display: none; }
+.card .log:not(:empty) { border-top: 1px solid var(--line); padding-top: 10px; }
+.card .turn { white-space: pre-wrap; margin-bottom: 8px; scroll-margin-bottom: 52px; }
+.card .turn.user { background: var(--shade); border-radius: 10px; padding: 5px 10px; width: fit-content; margin-inline: auto 0; max-width: calc(100% - 36px); }
 /* The question box stays in view while the card scrolls. */
 .card .ask { position: sticky; bottom: 0; background: var(--paper); padding-top: 4px; }
-.card .turn { scroll-margin-bottom: 64px; }
-.card form { display: flex; align-items: flex-end; gap: 8px; }
-.card textarea { flex: 1; min-width: 0; font: inherit; color: inherit; background: var(--shade); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; resize: none; max-height: 120px; }
-.card .send { font: inherit; font-weight: 600; color: var(--paper); background: var(--ai); border: 0; border-radius: 8px; padding: 8px 14px; cursor: pointer; }
+.card .ask .status { margin: 0 0 6px; }
+.card form { display: flex; align-items: flex-end; background: var(--shade); border: 1px solid var(--line); border-radius: 8px; }
+.card form:focus-within { border-color: var(--ai); }
+.card textarea { flex: 1; min-width: 0; font: inherit; font-size: 13px; line-height: 18px; color: inherit; background: none; border: 0; outline: 0; margin: 0; padding: 5px 10px; resize: none; max-height: 100px; }
+.card textarea::placeholder { color: var(--soft); opacity: 1; }
+.card .send { flex: none; font: inherit; font-size: 13px; font-weight: 600; line-height: 18px; color: var(--ai); background: none; border: 0; border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+/* There is nothing to send until something is typed. */
+.card textarea:placeholder-shown + .send { visibility: hidden; }
 .card .send:disabled { opacity: .5; cursor: default; }
-.card :is(button, textarea):focus-visible { outline: 2px solid var(--ai); outline-offset: 1px; }
+.card button:focus-visible { outline: 2px solid var(--ai); outline-offset: 1px; }
