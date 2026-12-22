@@ -1,0 +1,81 @@
+# Sensei
+
+A personal Chrome extension for learning Japanese. Select a kanji, a word or a sentence and a card explains it: what it means, how it is built, and one example. The English stays hidden until you ask for it.
+
+## How it works
+
+1. **The dictionary answers first.** It is part of the extension, so the card appears at once and works offline.
+2. **Claude Haiku fills the gaps.** It is asked only when a word has several meanings, could be more than one word, or has no example, and for phrases and sentences.
+3. **Answers are saved.** Selecting the same thing again is instant and costs nothing.
+4. **"Chat about this further"** on any card lets you ask follow-up questions. Chats are saved too.
+
+## Install on a Mac
+
+You need [Node.js](https://nodejs.org) 22 or newer. If you were given a ready-made `sensei` folder, skip to step 3.
+
+1. In this folder, run:
+
+   ```bash
+   npm install
+   ```
+
+2. Then run:
+
+   ```bash
+   npm run build
+   ```
+
+   The first build downloads the dictionaries and puts the extension in `dist`.
+
+3. Open `chrome://extensions` and turn on **Developer mode** (top right).
+4. Click **Load unpacked** and choose the `dist` folder. Keep the folder where it is, because Chrome runs the extension from there.
+5. The settings page opens. Paste an API key from the [Claude Console](https://platform.claude.com/settings/keys) to turn on Haiku. The dictionary works without one.
+6. Reload tabs that were already open.
+
+After changing the code, run `npm run build` again and press the reload arrow on `chrome://extensions`.
+
+## Use
+
+| To do this | Do this |
+| --- | --- |
+| Look something up | Select it, or double-click a word |
+| Close the card | Press Escape or click elsewhere. An open chat closes with Escape or the close button |
+| Look up text you cannot select | Click the toolbar button and type or paste it |
+| Read a PDF | With the PDF open in Chrome, click the toolbar button, then the button that opens it in the reader. You can also drop a file on the reader |
+| Read files on your Mac | On `chrome://extensions`, open Sensei's **Details** and turn on **Allow access to file URLs** |
+| Turn it off for a site | Click the toolbar button on that site |
+
+## Privacy
+
+- Dictionary lookups never leave your Mac.
+- When Haiku is needed, the selected text and its sentence go to Anthropic, along with any chat about that card. Nothing else about the page is sent, such as its address.
+- Text over 100 characters is sent only after a click. Automatic requests can be turned off in the settings.
+- The API key is stored unencrypted in your Chrome profile. Web pages cannot read it. Use a separate key with a low spending limit.
+- Saved answers and chats stay in your Chrome profile and can be deleted in the settings.
+
+## Limits
+
+- Text inside images, such as manga and scanned PDFs, cannot be selected, so it is not supported yet.
+- Chrome's own PDF viewer does not let extensions see the selection. Use the included reader.
+- Apps that draw their text as a picture, such as Google Docs, do not share the selection. Paste the text into the toolbar popup.
+- Chrome does not allow extensions on its own pages or in the Chrome Web Store.
+
+## Development
+
+| Command | What it does |
+| --- | --- |
+| `npm run typecheck` | Checks the types |
+| `npm test` | Tests the dictionary, grammar and prompts |
+| `npm run e2e` | Tests the built extension in Chromium against a stand-in for the Claude API. Needs [Playwright](https://playwright.dev) installed globally |
+| `npm run data` | Downloads the dictionaries again |
+| `node scripts/try.mjs 通って ジムに通ってみたいです` | Prints the instant card for a selection in a sentence |
+
+- `src/engine`: dictionary, word splitting, verb forms and grammar
+- `src/background`: Haiku requests, prompts and saved answers
+- `src/content`: reading the selection and placing the card
+- `src/ui`: the card
+- `src/reader`, `src/pages`: the PDF reader, popup and settings
+
+## Credits
+
+Dictionary data comes from [JMdict and KANJIDIC2](https://www.edrdg.org/), the property of the [Electronic Dictionary Research and Development Group](https://www.edrdg.org/edrdg/licence.html), used under the group's licence. Example sentences come from the [Tatoeba project](https://tatoeba.org) (CC BY 2.0 FR). Words are split with [kuromoji.js](https://github.com/takuyaa/kuromoji.js), and PDFs are drawn with [PDF.js](https://mozilla.github.io/pdf.js/).

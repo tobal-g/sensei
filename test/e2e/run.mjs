@@ -1,0 +1,414 @@
+// Drives the built extension in Chromium with real mouse selections. Pass --shots <folder> to save pictures of each state.
+import { execFileSync } from 'node:child_process';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fakeAnthropic, site } from './servers.mjs';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const shots = process.argv.includes('--shots') ? process.argv[process.argv.indexOf('--shots') + 1] : null;
+if (shots) mkdirSync(shots, { recursive: true });
+// A stuck browser should fail the run, not hang it.
+setTimeout(() => { console.log('FAIL  the whole run took more than 70 seconds'); process.exit(1); }, 70_000).unref();
+
+const api = await fakeAnthropic();
+const web = await site();
+const extension = path.resolve('dist-test/extension');
+execFileSync(process.execPath, ['scripts/build.mjs'], { env: { ...process.env, SENSEI_OUT: extension, SENSEI_API_BASE: api.url }, stdio: 'inherit' });
+// The card is closed to web pages. Open it here so the test can look inside.
+for (const name of ['content.js', 'options.js', 'reader.js']) {
+  const file = path.join(extension, name);
+  const code = readFileSync(file, 'utf8');
+  assert.match(code, /mode:"closed"/);
+  writeFileSync(file, code.replaceAll('mode:"closed"', 'mode:"open"'));
+}
+
+let failed = 0;
+const card = (page) => page.locator('sensei-card .card');
+const text = (page) => card(page).innerText();
+const snap = async (page, name) => { if (shots) await page.screenshot({ path: path.join(shots, `${name}.png`) }); };
+const finished = (page) => page.waitForFunction(() => { const c = document.querySelector('sensei-card')?.shadowRoot.querySelector('.card'); return c && !c.querySelector('.working'); });
+
+/** Runs one group of tests in its own browser, with its own Anthropic account. */
+async function group(name, { saveKey }, run) {
+  const began = Date.now();
+  const lines = [];
+  const problems = [];
+  const key = `sk-ant-${name}`;
+  const account = api.account(key);
+  const profile = mkdtempSync(path.join(tmpdir(), 'sensei-'));
+  const context = await chromium.launchPersistentContext(profile, {
+    channel: 'chromium', viewport: { width: 1100, height: 820 }, deviceScaleFactor: shots ? 2 : 1,
+    args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`, '--no-proxy-server'],
+  });
+  context.setDefaultTimeout(5000);
+  context.on('page', (p) => p.on('pageerror', (e) => problems.push(`${p.url()}: ${e.message}`)));
+  const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
+  worker.on('console', (m) => { if (m.type() === 'error') problems.push(`worker: ${m.text()}`); });
+  const home = worker.url().replace('background.js', '');
+  const setSettings = (values) => worker.evaluate((v) => chrome.storage.local.set(v), values);
+  const check = async (title, test) => {
+    const start = Date.now();
+    try { await test(); lines.push(`ok    ${title}${Date.now() - start > 2500 ? ` (${Date.now() - start} ms)` : ''}`); } catch (error) { failed++; const shown = await card(context.pages().at(-1)).innerText({ timeout: 200 }).catch(() => 'no card'); lines.push(`FAIL  ${title}\n      card: ${shown.replace(/\n+/g, ' / ').slice(0, 300)}\n      ${String(error.message).split('\n').slice(0, 14).join('\n      ')}`); }
+  };
+  try {
+    if (saveKey) await setSettings({ apiKey: key });
+    // Installing opens the settings page. A second tab in front would stop this one from drawing, and slow every mouse move.
+    for (let n = 0; n < 50 && !context.pages().some((p) => p.url().includes('options.html')); n++) await new Promise((r) => setTimeout(r, 100));
+    await check('installing opens the settings page', () => assert.ok(context.pages().some((p) => p.url().includes('options.html'))));
+    const page = await context.newPage();
+    for (const other of context.pages()) if (other !== page) await other.close();
+    await page.goto(`${web.url}/notes`);
+    await run({ context, page, home, key, account, setSettings, check, note: (line) => lines.push(`      ${line}`) });
+    await check('no errors along the way', () => assert.deepEqual(problems, []));
+  } catch (error) {
+    failed++;
+    lines.push(`FAIL  ${name} stopped: ${error.stack}`);
+  }
+  await context.close();
+  rmSync(profile, { recursive: true, force: true });
+  console.log(`\n${name} (${((Date.now() - began) / 1000).toFixed(1)} s)\n${lines.join('\n')}`);
+}
+
+/**
+ * Drags the mouse over `words` inside `selector`, as a person would. An open card could cover the words, so it is closed first,
+ * and pressing on text that is still selected would drag it instead of selecting.
+ */
+async function select(page, selector, words) {
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => document.getSelection().removeAllRanges());
+  const box = await page.evaluate(([selector, words]) => {
+    const root = document.querySelector(selector);
+    const nodes = [];
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, (n) => (n.parentElement.closest('rt,rp') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT));
+    let all = '';
+    while (walker.nextNode()) { nodes.push([walker.currentNode, all.length]); all += walker.currentNode.data; }
+    const at = all.indexOf(words);
+    if (at < 0) throw new Error(`${words} is not in ${selector}: ${all.slice(0, 80)}`);
+    const holder = (index) => nodes.findLast(([, s]) => s <= index);
+    holder(at)[0].parentElement.scrollIntoView({ block: 'nearest' });
+    const edge = (index) => {
+      const [node, start] = holder(index);
+      const range = document.createRange();
+      range.setStart(node, index - start); range.setEnd(node, index - start + 1);
+      return range.getBoundingClientRect().toJSON();
+    };
+    return { from: edge(at), to: edge(at + words.length - 1) };
+  }, [selector, words]);
+  await page.mouse.move(box.from.left + 1, box.from.top + box.from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.to.right - 1, box.to.top + box.to.height / 2, { steps: 4 });
+  await page.mouse.up();
+}
+
+await Promise.all([
+group('cards', { saveKey: false }, async ({ context, page, home, key, account, check }) => {
+  await check('the first lookup works while the dictionary is still loading', async () => {
+    await select(page, '#s1', '引っ越して');
+    await card(page).waitFor({ timeout: 15000 });
+  });
+
+  await check('a word the dictionary solves: no Form line, no Haiku', async () => {
+    const shown = await text(page);
+    for (const part of ['引っ越して', 'ひっこして', 'Verb, て form of 引っ越す (ひっこす)', 'Meaning: to move (house); to change residence', 'Kanji: 引 pull, tug + 越 surpass, cross over', 'Example: 去年の秋、私たちはニューヨークに引っ越した。', 'Show English', 'Chat about this further']) assert.ok(shown.includes(part), `missing "${part}" in:\n${shown}`);
+    assert.doesNotMatch(shown, /Form:/);
+    assert.doesNotMatch(shown, /We moved/);
+    await card(page).getByText('Show English').click();
+    assert.match(await text(page), /We moved to New York last fall\./);
+    await snap(page, '1-word');
+  });
+
+  await check('without a key: dictionary only, and nothing is sent', async () => {
+    await select(page, '#s2', '通って');
+    await card(page).getByText('かよって', { exact: true }).waitFor();
+    assert.match(await text(page), /Add an API key/);
+    assert.equal(account.requests.length, 0);
+  });
+
+  await check('the settings page rejects a wrong key and saves a right one', async () => {
+    const options = await context.newPage();
+    await options.goto(`${home}options.html`);
+    await options.fill('#key', 'sk-ant-wrong');
+    await options.click('text=Save key');
+    await options.getByText('Your API key was not accepted.').waitFor();
+    await options.fill('#key', key);
+    await options.click('text=Save key');
+    await options.getByText('Saved. Haiku is ready.').waitFor();
+    await snap(options, '8-settings');
+    await options.close();
+    account.requests.length = 0;
+  });
+
+  await check('an ambiguous word: instant card, then Haiku picks the meaning', async () => {
+    await select(page, '#s2', '通って');
+    await card(page).waitFor();
+    assert.match(await text(page), /to go to and from/);
+    await finished(page);
+    const shown = await text(page);
+    for (const part of ['Meaning here: to go somewhere regularly', 'Key insight: ジムに行く is just', 'Watch out: 通って can also be read とおって', 'Example: 父は会社に電車で通っている。', 'Show English', '3 other meanings']) assert.ok(shown.includes(part), `missing "${part}" in:\n${shown}`);
+    assert.doesNotMatch(shown, /Kanji:|Form:/);
+    assert.doesNotMatch(shown, /\p{Emoji_Presentation}/u);
+    await snap(page, '2-haiku');
+  });
+
+  await check('the request to Haiku is well formed', () => {
+    assert.equal(account.requests.length, 1);
+    const { body, headers } = account.requests[0];
+    assert.equal(body.model, 'claude-haiku-5-5');
+    assert.deepEqual(body.output_config, { effort: 'low' });
+    for (const banned of ['temperature', 'top_p', 'top_k', 'thinking']) assert.ok(!(banned in body), banned);
+    assert.equal(headers['anthropic-dangerous-direct-browser-access'], 'true');
+    assert.match(body.messages[0].content, /<sentence>ジムに通ってみたいです<\/sentence>\n<selected>通って<\/selected>/);
+    assert.match(body.messages[0].content, /1\.2 to go to \(school, work, etc\.\)/);
+  });
+
+  await check('a repeat is answered from the saved copy', async () => {
+    await page.mouse.click(5, 5);
+    await card(page).waitFor({ state: 'detached' });
+    await select(page, '#s2', '通って');
+    await card(page).getByText('Meaning here:').waitFor();
+    await page.waitForTimeout(700);
+    assert.equal(account.requests.length, 1);
+  });
+
+  await check('a sentence: breakdown first, translation only on request', async () => {
+    await select(page, '#s1', '来年、友達と引っ越して、新しいカフェをしてみたいです');
+    await card(page).getByText('How it\'s built').waitFor();
+    await finished(page);
+    const shown = await text(page);
+    for (const part of ['友達と', 'friend (with, and)', 'café (object)', 'てみる: try doing', 'Watch out: カフェをする means running a cafe', 'Show translation']) assert.ok(shown.includes(part), `missing "${part}" in:\n${shown}`);
+    assert.doesNotMatch(shown, /Next year, I'd like/);
+    await snap(page, '3-sentence');
+    await card(page).getByText('Show translation').click();
+    assert.match(await text(page), /Next year, I'd like to move with a friend/);
+  });
+}),
+
+group('chat', { saveKey: true }, async ({ page, account, check }) => {
+  await check('chat: asks, streams, sends with Enter, and keeps page shortcuts out of it', async () => {
+    await select(page, '#s2', '通って');
+    await card(page).getByText('Meaning here:').waitFor();
+    await card(page).getByText('Chat about this further').click();
+    const input = card(page).getByLabel('Follow-up question');
+    await page.evaluate(() => { window.keys = []; });
+    await input.pressSequentially('Can I say it with 毎日?');
+    await input.press('Enter');
+    await card(page).getByText('so 毎日 is optional').waitFor();
+    await finished(page);
+    assert.doesNotMatch(await text(page), /\p{Emoji_Presentation}/u);
+    assert.deepEqual(await page.evaluate(() => window.keys), []);
+    await input.fill('And ジムに行く?');
+    await card(page).getByText('Send').click();
+    await page.waitForFunction(() => document.querySelector('sensei-card').shadowRoot.querySelectorAll('.turn.assistant').length === 2);
+    await finished(page);
+    const { body } = account.requests.at(-1);
+    assert.deepEqual(body.messages.map((m) => m.role), ['user', 'assistant', 'user']);
+    assert.match(body.system, /Meaning here: to go somewhere regularly/);
+    const hidden = await page.evaluate(() => {
+      const root = document.querySelector('sensei-card').shadowRoot;
+      const frame = root.querySelector('.card').getBoundingClientRect();
+      const answer = [...root.querySelectorAll('.turn')].at(-1).getBoundingClientRect();
+      const ask = root.querySelector('.ask').getBoundingClientRect();
+      const out = [...root.querySelectorAll('.close, textarea, .send')].filter((e) => { const r = e.getBoundingClientRect(); return r.top < frame.top || r.bottom > frame.bottom; }).map((e) => e.className || e.tagName);
+      return answer.bottom > ask.top + 1 ? [...out, 'last answer'] : out;
+    });
+    assert.deepEqual(hidden, [], 'the close button, the newest answer and the question box must all be in view');
+    await snap(page, '4-chat');
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await snap(page, '4-chat-dark');
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.mouse.click(5, 5);
+    assert.ok(await card(page).isVisible(), 'clicking away must not lose the chat');
+    await page.keyboard.press('Escape');
+    await card(page).waitFor({ state: 'detached' });
+  });
+
+  await check('a chat is still there next time', async () => {
+    await select(page, '#s2', '通って');
+    await card(page).getByText('Continue the chat').click();
+    await card(page).getByText('Can I say it with').waitFor();
+    await page.keyboard.press('Escape');
+  });
+
+  await check('Enter that confirms a word in a Japanese keyboard does not send', async () => {
+    const before = account.requests.length;
+    await select(page, '#s2', '通って');
+    await card(page).getByText('Continue the chat').click();
+    await card(page).getByLabel('Follow-up question').fill('まいにち');
+    await page.evaluate(() => document.querySelector('sensei-card').shadowRoot.querySelector('textarea').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, composed: true, cancelable: true })));
+    await page.waitForTimeout(200);
+    assert.equal(account.requests.length, before);
+    await page.keyboard.press('Escape');
+  });
+
+  await check('a failed request can be tried again', async () => {
+    await page.keyboard.press('Escape');
+    account.state.fail = { status: 400, message: 'Your credit balance is too low' };
+    await select(page, '#s3', '友達と一緒に');
+    await card(page).getByText('Anthropic says: Your credit balance is too low').waitFor();
+    account.state.fail = null;
+    await card(page).getByText('Try again').click();
+    await card(page).getByText('Key insight:').waitFor();
+  });
+
+  await check('closing early stops the request and saves nothing', async () => {
+    account.state.delay = 120;
+    await select(page, '#s3', '友達の家の近くに');
+    await card(page).getByText('Key insight:').waitFor();
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(300);
+    account.state.delay = 5;
+    const before = account.requests.length;
+    await select(page, '#s3', '友達の家の近くに');
+    await finished(page);
+    assert.equal(account.requests.length, before + 1);
+  });
+}),
+
+group('pages', { saveKey: true }, async ({ context, page, home, account, setSettings, check }) => {
+  await check('furigana is not read twice', async () => {
+    await select(page, '#ruby', '図書館で勉強しました');
+    await finished(page);
+    assert.match(account.requests.at(-1).body.messages[0].content, /<sentence>昨日図書館で勉強しました。<\/sentence>\n<selected>図書館で勉強しました<\/selected>/);
+  });
+
+  await check('a double-click means the whole word, a drag over one kanji means the kanji', async () => {
+    for (const [selector, character, reading] of [['#s3', '引', 'ひっこして'], ['#s2', '通', 'かよって'], ['#s3', '近', 'ちかく']]) {
+      await page.keyboard.press('Escape');
+      const at = await page.evaluate(([selector, character]) => {
+        const node = document.querySelector(selector).firstChild;
+        const range = document.createRange();
+        const i = node.data.indexOf(character);
+        range.setStart(node, i); range.setEnd(node, i + 1);
+        return range.getBoundingClientRect().toJSON();
+      }, [selector, character]);
+      await page.mouse.dblclick(at.left + at.width / 3, at.top + at.height / 2);
+      await card(page).getByText(reading, { exact: true }).waitFor();
+    }
+    await select(page, '#s2', '通');
+    await card(page).getByText('In compounds:').waitFor();
+  });
+
+  await check('a single kanji', async () => {
+    await select(page, '#s1', '越');
+    await card(page).getByText('In compounds:').waitFor();
+    const shown = await text(page);
+    assert.match(shown, /On its own: こ\(す\)、こ\(える\)/);
+    assert.match(shown, /引っ越し/);
+    await snap(page, '5-kanji');
+  });
+
+  await check('a long passage waits for a click', async () => {
+    const before = account.requests.length;
+    await select(page, '#long', '日本語の勉強は楽しいですが、漢字を覚えるのは大変です。'.repeat(5));
+    await card(page).getByText('Explain this passage').waitFor();
+    await page.waitForTimeout(700);
+    assert.equal(account.requests.length, before);
+  });
+
+  await check('English text and Chinese pages are left alone', async () => {
+    await page.keyboard.press('Escape');
+    await select(page, '#english', 'no Japanese');
+    await page.waitForTimeout(200);
+    assert.equal(await card(page).count(), 0);
+    const chinese = await context.newPage();
+    await chinese.goto(`${web.url}/chinese`);
+    await select(chinese, '#t', '我们明年');
+    await chinese.waitForTimeout(300);
+    assert.equal(await card(chinese).count(), 0);
+    await chinese.close();
+  });
+
+  await check('works in a frame, and with page styles that fight it', async () => {
+    const hostile = await context.newPage();
+    await hostile.goto(`${web.url}/hostile`);
+    await select(hostile, '#t', '引っ越します');
+    await card(hostile).waitFor();
+    assert.equal(await card(hostile).evaluate((e) => getComputedStyle(e).fontSize), '14px');
+    await hostile.close();
+  });
+
+  await check('the site switch in the toolbar popup', async () => {
+    await setSettings({ offSites: ['127.0.0.1'] });
+    await select(page, '#s1', '引っ越して');
+    await page.waitForTimeout(300);
+    assert.equal(await card(page).count(), 0);
+    await setSettings({ offSites: [] });
+  });
+
+  await check('web pages cannot read the key', async () => {
+    const session = await context.newCDPSession(page);
+    const contexts = [];
+    session.on('Runtime.executionContextCreated', (e) => contexts.push(e.context));
+    await session.send('Runtime.enable');
+    const isolated = contexts.find((c) => c.origin.startsWith('chrome-extension://'));
+    assert.ok(isolated, 'content script context');
+    const { result } = await session.send('Runtime.evaluate', { contextId: isolated.id, awaitPromise: true, returnByValue: true, expression: 'Promise.resolve().then(() => chrome.storage.local.get()).then((v) => JSON.stringify(v), (e) => "blocked: " + e.message)' });
+    assert.match(result.value, /^blocked/);
+  });
+
+  await check('typing in the toolbar popup', async () => {
+    const popup = await context.newPage();
+    await popup.setViewportSize({ width: 380, height: 560 });
+    await popup.goto(`${home}popup.html`);
+    await popup.fill('#text', '雰囲気');
+    await popup.getByText('ふんいき').waitFor();
+    await snap(popup, '7-popup');
+    await popup.close();
+  });
+
+  await check('the PDF reader looks up on select', async () => {
+    const source = await context.newPage();
+    await source.goto(`${web.url}/notes`);
+    const cdp = await context.newCDPSession(source);
+    web.pdf.data = Buffer.from((await cdp.send('Page.printToPDF', { printBackground: true })).data, 'base64');
+    await source.close();
+    const reader = await context.newPage();
+    await reader.goto(`${home}reader.html?file=${encodeURIComponent(`${web.url}/notes.pdf`)}`);
+    await reader.locator('.textLayer span').first().waitFor();
+    await reader.waitForTimeout(300);
+    await select(reader, '.textLayer', '引っ越して');
+    await card(reader).getByText('ひっこして').waitFor();
+    // Many PDFs store look-alike radicals in place of the real characters.
+    await reader.evaluate(() => { const p = document.createElement('p'); p.id = 'radical'; p.style.cssText = 'position:fixed;top:300px;left:40px;z-index:9;font-size:24px'; p.textContent = 'ジムに\u2F8Fきます'; document.body.append(p); });
+    await select(reader, '#radical', '\u2F8Fきます');
+    await card(reader).getByText('いきます', { exact: true }).waitFor();
+    await reader.evaluate(() => document.querySelector('#radical').remove());
+    await select(reader, '.textLayer', '引っ越して');
+    await card(reader).getByText('ひっこして').waitFor();
+    await snap(reader, '6-pdf');
+    await reader.close();
+  });
+}),
+]);
+
+// On its own, so the other browsers do not slow it down.
+await group('speed', { saveKey: false }, async ({ page, check, note }) => {
+  await check('fast: from releasing the mouse to a card on screen', async () => {
+    await page.bringToFront();
+    // The first lookup also waits for the dictionary to load, which happens once per browser start.
+    await select(page, '#s3', '家');
+    await card(page).waitFor({ timeout: 15000 });
+    await page.evaluate(() => {
+      window.times = [];
+      let released = 0;
+      document.addEventListener('pointerup', () => { released = performance.now(); }, true);
+      new MutationObserver((changes) => { for (const c of changes) for (const n of c.addedNodes) if (n.nodeName === 'SENSEI-CARD') window.times.push(performance.now() - released); }).observe(document.documentElement, { childList: true });
+    });
+    for (const [selector, words] of [['#s1', '引っ越して'], ['#s2', '通って'], ['#s1', '来年'], ['#s3', '友達'], ['#s1', '新しい'], ['#s3', '一緒に'], ['#s1', '来年、友達と引っ越して、新しいカフェをしてみたいです'], ['#s3', 'クラス']]) {
+      await select(page, selector, words);
+      await page.waitForTimeout(200);
+    }
+    const times = (await page.evaluate(() => window.times)).sort((a, b) => a - b);
+    note(`${times.map((t) => t.toFixed(0)).join(', ')} ms`);
+    assert.equal(times.length, 8);
+    assert.ok(times.at(-1) < 60);
+  });
+});
+
+api.close();
+web.close();
+console.log(failed ? `\n${failed} failed` : '\nAll passed');
+process.exit(failed ? 1 : 0);

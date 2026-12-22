@@ -1,0 +1,92 @@
+/** One meaning of a word, as stored in dict.bin. */
+export interface Sense {
+  /** Part-of-speech codes from JMdict, such as "v5s" or "adj-i". */
+  p: string[];
+  /** English glosses. */
+  g: string[];
+  /** Usage codes from JMdict, such as "uk" (usually written in kana) or "arch". */
+  m?: string[];
+  /** One example: Japanese, English. */
+  x?: [string, string];
+}
+
+export interface Entry {
+  i: number;
+  /** Frequency rank: lower is more common, 99 is unranked. */
+  f: number;
+  k: string[];
+  /** Readings, each with the spellings it is limited to, if any. */
+  r: [string, string[]?][];
+  s: Sense[];
+}
+
+export interface KanjiInfo {
+  char: string;
+  meanings: string[];
+  on: string[];
+  kun: string[];
+  /** Common words: spelling, reading, first gloss. */
+  words: [string, string, string][];
+}
+
+/** A dictionary word that the selected text could be. */
+export interface Candidate {
+  id: number;
+  lemma: string;
+  lemmaReading: string;
+  /** How the selected text itself is read. */
+  reading: string;
+  pos: string;
+  /** The form it is in, such as "て form". Empty for the dictionary form. */
+  form: string;
+  senses: { gloss: string; example?: [string, string] }[];
+}
+
+/** One row of a sentence breakdown. */
+export interface Part {
+  text: string;
+  reading: string;
+  gloss: string;
+  notes: string[];
+}
+
+/** Why the dictionary alone is not enough. */
+export type Gap = 'many-meanings' | 'no-example' | 'ambiguous';
+
+export interface WordCard { kind: 'word'; text: string; candidates: Candidate[]; gap: Gap | null; kanji: KanjiInfo[] }
+export interface KanjiCard { kind: 'kanji'; text: string; kanji: KanjiInfo }
+export interface PhraseCard { kind: 'phrase'; text: string; parts: Part[] }
+export type Card = WordCard | KanjiCard | PhraseCard;
+
+/** What was selected and the sentence around it. */
+export interface Query {
+  text: string;
+  sentence: string;
+  offset: number;
+  /** Set for a double-click, which asks about the word under the pointer even though Chrome often selects only a piece of it. */
+  whole?: boolean;
+}
+
+/** Haiku's part of a card. Fields arrive one by one while it writes. */
+export interface Explanation {
+  /** Which candidate and sense fit the sentence, both counted from 0. */
+  pick?: [number, number];
+  meaning?: string;
+  insight?: string;
+  watch?: string;
+  example?: string;
+  exampleEnglish?: string;
+  translation?: string;
+}
+
+export interface ChatTurn { role: 'user' | 'assistant'; text: string }
+
+/** Whether Haiku runs by itself, waits for a click, is not needed, or has no key. */
+export type ExplainMode = 'auto' | 'ask' | 'none' | 'no-key';
+
+export interface LookupReply { card: Card; mode: ExplainMode; explanation?: Explanation; chat: ChatTurn[]; canChat: boolean }
+
+/** Selections longer than this wait for a click before anything is sent to Haiku. */
+export const AUTO_LIMIT = 100;
+/** Selections longer than this are treated as copying, not as a question. */
+export const MAX_SELECTION = 600;

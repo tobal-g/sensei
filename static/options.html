@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Sensei settings</title>
+<link rel="stylesheet" href="pages.css">
+<body class="options">
+<main>
+  <h1>Sensei</h1>
+  <p>Select Japanese text on any page. Try it here: <span lang="ja">来年、友達と引っ越して、新しい学校に通ってみたいです。</span></p>
+  <p class="hint">Tabs that were open before you installed Sensei need a reload first.</p>
+
+  <section>
+    <h2>Anthropic API key</h2>
+    <p>The dictionary works without one. With a key, Claude Haiku explains sentences, picks the right meaning, and answers questions.</p>
+    <form id="key-form">
+      <input id="key" type="password" aria-label="Anthropic API key" autocomplete="off" spellcheck="false" placeholder="sk-ant-...">
+      <button type="submit">Save key</button>
+      <button id="remove-key" type="button" hidden>Remove key</button>
+    </form>
+    <p id="key-status" role="status"></p>
+    <p class="hint">The key is stored unencrypted in this Chrome profile and only ever sent to Anthropic. Use a separate key with a low spending limit, from <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noreferrer">the Claude Console</a>.</p>
+  </section>
+
+  <section>
+    <h2>Explanations</h2>
+    <label><input id="auto" type="checkbox"> Explain automatically when the dictionary is not enough</label>
+    <p class="hint">This sends the selected text and its sentence to Anthropic. When it is off, nothing is sent until you press Explain. Selections over 100 characters always wait for a click.</p>
+  </section>
+
+  <section>
+    <h2>Sites where Sensei is off</h2>
+    <ul id="off-sites"></ul>
+    <p class="hint">Turn Sensei off for a site from its toolbar button.</p>
+  </section>
+
+  <section>
+    <h2>Saved explanations</h2>
+    <p id="saved"></p>
+    <button id="clear" type="button">Delete saved explanations and chats</button>
+  </section>
+
+  <footer>Dictionary data: <a href="https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project">JMdict</a> and <a href="https://www.edrdg.org/wiki/index.php/KANJIDIC_Project">KANJIDIC2</a> by the Electronic Dictionary Research and Development Group, used under its <a href="https://www.edrdg.org/edrdg/licence.html">licence</a>. Example sentences from <a href="https://tatoeba.org">Tatoeba</a>.</footer>
+</main>
+<script type="module" src="options.js"></script>
+</body>
+</html>

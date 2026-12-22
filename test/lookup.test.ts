@@ -1,0 +1,105 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { PhraseCard, WordCard } from '../src/types';
+import { inflectReading } from '../src/engine/lookup';
+import { loadEngine } from './engine';
+
+const engine = await loadEngine();
+const look = (text: string, sentence = text, whole = false) => engine.lookup({ text, sentence, offset: sentence.indexOf(text), whole });
+const word = (text: string, sentence?: string, whole?: boolean) => {
+  const card = look(text, sentence, whole);
+  assert.equal(card?.kind, 'word', `${text} should be a word, got ${JSON.stringify(card)}`);
+  return card as WordCard;
+};
+const phrase = (text: string, sentence?: string) => {
+  const card = look(text, sentence);
+  assert.equal(card?.kind, 'phrase', `${text} should be a phrase, got ${JSON.stringify(card)}`);
+  return (card as PhraseCard).parts;
+};
+
+test('verb and adjective forms lead back to the dictionary form', () => {
+  const cases: [string, string, string, string][] = [
+    ['引っ越します', '引っ越す', 'polite form', 'ひっこします'], ['引っ越しました', '引っ越す', 'polite past form', 'ひっこしました'],
+    ['食べない', '食べる', 'negative form', 'たべない'], ['食べなかった', '食べる', 'negative + past form', 'たべなかった'],
+    ['読んでいる', '読む', 'ている form', 'よんでいる'], ['書かれた', '書く', 'passive + past form', 'かかれた'],
+    ['歩かせる', '歩く', 'causative form', 'あるかせる'], ['泳いで', '泳ぐ', 'て form', 'およいで'], ['死んだ', '死ぬ', 'past form', 'しんだ'],
+    ['来ない', '来る', 'negative form', 'こない'], ['来ました', '来る', 'polite past form', 'きました'],
+    ['勉強して', '勉強する', 'て form', 'べんきょうして'], ['高かった', '高い', 'past form', 'たかかった'], ['新しくない', '新しい', 'negative form', 'あたらしくない'],
+    ['静かな', '静か', 'な form', 'しずかな'],
+  ];
+  for (const [text, lemma, form, reading] of cases) {
+    const [c] = word(text).candidates;
+    assert.deepEqual([c.lemma, c.form, c.reading], [lemma, form, reading], text);
+  }
+});
+
+test('a word the dictionary fully covers needs nothing more', () => {
+  const card = word('引っ越して', '来年、友達と引っ越して、新しいカフェをしてみたいです');
+  assert.equal(card.gap, null);
+  assert.equal(card.candidates[0].senses[0].gloss, 'to move (house); to change residence');
+  assert.deepEqual(card.kanji.map((k) => k.char), ['引', '越']);
+});
+
+test('the sentence decides between words that look the same', () => {
+  assert.equal(word('通って', 'ジムに通ってみたいです').candidates[0].lemma, '通う');
+  assert.equal(word('通って', 'ジムに通ってみたいです').gap, 'ambiguous');
+  assert.equal(word('行って', '学校に行って勉強した').candidates[0].reading, 'いって');
+  assert.equal(word('上手', '彼は日本語が上手です').candidates[0].reading, 'じょうず');
+  assert.ok(word('はし', 'はしで食べる').candidates.length > 1);
+});
+
+test('gaps in the dictionary are named', () => {
+  assert.equal(word('来て', '日本に来て三年です').gap, 'many-meanings');
+  const none = word('引っ越し祝い');
+  assert.equal(none.gap, 'no-example');
+});
+
+test('grammar is recognised before the dictionary', () => {
+  const [, , , , , last] = phrase('来年、友達と引っ越して、新しいカフェをしてみたいです');
+  assert.equal(last.text, 'してみたいです');
+  assert.deepEqual(last.notes.map((n) => n.split(':')[0]), ['てみる', 'たい']);
+  assert.deepEqual(phrase('引っ越してから')[0].notes, ['てから: after doing']);
+  assert.match(phrase('来月、東京に引っ越すことになりました。').at(-1)!.gloss, /it has been decided/);
+  assert.match(phrase('薬を飲まなければなりません').at(-1)!.notes[0], /have to/);
+  assert.deepEqual(phrase('食べさせられたくなかった')[0].notes, ['causative', 'passive', 'たい: want to', 'negative', 'past']);
+});
+
+test('particles stay with their word', () => {
+  assert.deepEqual(phrase('友達と一緒に料理のクラスに行ってみたい').map((p) => p.text), ['友達と', '一緒に', '料理の', 'クラスに', '行ってみたい']);
+  assert.deepEqual(phrase('近くの友達の家').map((p) => p.text), ['近くの', '友達の', '家']);
+  assert.deepEqual(phrase('昨日は寒かったから、家にいました').map((p) => p.notes.at(-1)), ['topic', 'because', 'to, at, in', 'past']);
+});
+
+test('nothing in a sentence is lost or repeated', () => {
+  for (const s of ['彼女は日本語が話せるようになったので、とても嬉しそうだった。', 'すみません、このバスは駅まで行きますか。', '毎朝六時に起きて、コーヒーを飲みながら新聞を読みます。',
+    '明日雨が降ったら、試合は中止になるかもしれない。', '日本に行ったことがありますか。', 'もっと早く寝ればよかったのに。', '窓を開けてもいいですか？', '田中さんはAppleで働いているそうです。',
+    'お金がなくて、何も買えなかった。', 'この漢字の読み方を教えてください。', '電車が遅れたせいで会議に間に合わなかった。', '私にとって家族は一番大切なものです。']) {
+    assert.equal(phrase(s).map((p) => p.text).join(''), s.replace(/[、。？]/g, ''), s);
+  }
+});
+
+test('a single kanji, unless it is the word there', () => {
+  assert.equal(look('越', '友達と引っ越して')?.kind, 'kanji');
+  assert.equal(look('春', '春に引っ越して')?.kind, 'word');
+  assert.equal(look('通', 'ジムに通って')?.kind, 'kanji');
+});
+
+test('a double-click finds the whole word', () => {
+  assert.equal(word('通', 'ジムに通ってみたいです', true).text, '通って');
+  assert.equal(word('って', 'ジムに行ってみたいです', true).text, '行って');
+  assert.equal(word('引っ越し', '友達と引っ越して、', true).text, '引っ越して');
+  assert.equal(word('友', '友達の家', true).text, '友達');
+});
+
+test('odd selections do not break it', () => {
+  for (const s of ['。', '   ', '「」', 'ー']) assert.doesNotThrow(() => look(s));
+  assert.equal(word('「引っ越します」').text, '引っ越します');
+  assert.ok(phrase('𠮷野家に行く').length);
+  assert.ok(phrase('駅の近くに引っ越したらてから').length);
+  for (const s of ['constructor', '__proto__', 'toString']) assert.doesNotThrow(() => look(s));
+});
+
+test('readings follow the form', () => {
+  assert.equal(inflectReading('持って来なかった', '持って来る', 'もってくる'), 'もってこなかった');
+  assert.equal(inflectReading('来れば', '来る', 'くる'), 'くれば');
+});

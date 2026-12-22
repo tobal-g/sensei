@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Sensei PDF reader</title>
+<link rel="stylesheet" href="pdf/pdf_viewer.css">
+<link rel="stylesheet" href="pages.css">
+<body class="reader">
+  <header>
+    <button id="open" type="button">Open PDF</button>
+    <span id="name"></span>
+    <span id="pages" hidden><input id="page" type="number" min="1" aria-label="Page"> of <span id="total"></span></span>
+    <span id="zoom" hidden><button id="smaller" type="button">Smaller</button><button id="larger" type="button">Larger</button></span>
+    <input id="file" type="file" accept="application/pdf,.pdf" hidden>
+  </header>
+  <div id="container"><div id="viewer" class="pdfViewer"></div></div>
+  <p id="message" role="status">Drop a PDF here, or press Open PDF.</p>
+  <script type="module" src="reader.js"></script>
+</body>
+</html>

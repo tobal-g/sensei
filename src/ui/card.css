@@ -1,0 +1,55 @@
+.card {
+  --ink: #1b1d22; --soft: #626873; --line: #e3e5ea; --paper: #ffffff; --shade: #f3f4f7; --ai: #27408b;
+  box-sizing: border-box; color: var(--ink); background: var(--paper);
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Noto Sans", sans-serif;
+  text-align: left; overflow-wrap: anywhere; -webkit-font-smoothing: antialiased;
+}
+@media (prefers-color-scheme: dark) {
+  .card { --ink: #ececef; --soft: #a0a5b0; --line: #373a42; --paper: #1f2126; --shade: #2a2d34; --ai: #a9bcf5; }
+}
+.card *, .card *::before, .card *::after { box-sizing: border-box; }
+.card p, .card ol { margin: 0; }
+.card [lang="ja"] { font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans CJK JP", "Noto Sans JP", sans-serif; }
+
+.card header { display: flex; align-items: flex-start; gap: 12px; }
+.card .title { flex: 1; min-width: 0; line-height: 1.35; }
+.card .headword[lang="ja"] { font: 600 24px/1.35 "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif CJK JP", "Noto Serif JP", serif; margin-right: 10px; }
+.card .headword.long[lang="ja"] { font-size: 16px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; margin: 0; }
+.card .reading { color: var(--soft); font-size: 14px; }
+.card .close { flex: none; width: 24px; height: 24px; margin: 2px -6px 0 0; padding: 0; border: 0; border-radius: 6px; background: none; position: relative; cursor: pointer; }
+.card .close::before, .card .close::after { content: ""; position: absolute; left: 6px; top: 11px; width: 12px; height: 1.5px; background: var(--soft); transform: rotate(45deg); }
+.card .close::after { transform: rotate(-45deg); }
+.card .close:hover { background: var(--shade); }
+
+.card .kind { color: var(--soft); font-size: 13px; margin: 2px 0 10px; }
+.card .row { margin-top: 8px; }
+.card .row b { font-weight: 600; }
+.card ol { padding-left: 22px; }
+.card .example [lang="ja"] { font-size: 15px; }
+.card .parts { margin-top: 6px; border-top: 1px solid var(--line); }
+.card .part { display: grid; grid-template-columns: minmax(84px, 38%) 1fr; gap: 12px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.card .part-text { font-size: 14px; }
+.card .note { color: var(--soft); }
+
+.card .reveals { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 6px; }
+.card .reveals:empty { display: none; }
+.card .revealed { flex-basis: 100%; color: var(--soft); }
+.card .link { font: inherit; font-size: 13px; color: var(--ai); background: none; border: 0; padding: 2px 0; cursor: pointer; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 3px; }
+.card .link:hover { text-decoration-color: currentColor; }
+.card .status { color: var(--soft); font-size: 13px; margin-top: 8px; }
+.card .status:empty { display: none; }
+.card .working::after { content: "..."; display: inline-block; width: 1.2em; overflow: hidden; vertical-align: bottom; white-space: nowrap; animation: dots 1.2s steps(4, jump-none) infinite; }
+@keyframes dots { from { width: 0; } to { width: 1.2em; } }
+@media (prefers-reduced-motion: reduce) { .card .working::after { animation: none; } }
+
+.card .chat { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.card .turn { white-space: pre-wrap; margin-bottom: 10px; }
+.card .turn.user { background: var(--shade); border-radius: 10px; padding: 7px 11px; margin-left: 36px; width: fit-content; margin-inline-start: auto; }
+/* The question box stays in view while the card scrolls. */
+.card .ask { position: sticky; bottom: 0; background: var(--paper); padding-top: 4px; }
+.card .turn { scroll-margin-bottom: 64px; }
+.card form { display: flex; align-items: flex-end; gap: 8px; }
+.card textarea { flex: 1; min-width: 0; font: inherit; color: inherit; background: var(--shade); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; resize: none; max-height: 120px; }
+.card .send { font: inherit; font-weight: 600; color: var(--paper); background: var(--ai); border: 0; border-radius: 8px; padding: 8px 14px; cursor: pointer; }
+.card .send:disabled { opacity: .5; cursor: default; }
+.card :is(button, textarea):focus-visible { outline: 2px solid var(--ai); outline-offset: 1px; }

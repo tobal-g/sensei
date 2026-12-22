@@ -1,0 +1,121 @@
+import type { EngineRequest, PortReply, PortRequest, Request } from '../messages';
+import { readSettings, type Settings } from '../settings';
+import { AUTO_LIMIT, MAX_SELECTION, type Card, type ExplainMode, type LookupReply, type Query } from '../types';
+import { HaikuError, chat, explain } from './haiku';
+import { cardKey, saveAnswer, saveChat, savedAnswer, savedChat } from './store';
+
+const ENGINE_PAGE = 'engine.html';
+const MAX_QUESTION = 2000;
+
+// Web pages share a process with content scripts, so those never get to read the API key.
+void chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
+
+let settings: Promise<Settings> | undefined;
+const currentSettings = () => (settings ??= readSettings());
+chrome.storage.onChanged.addListener(() => { settings = undefined; });
+
+// The dictionaries live in a hidden page that stays open, because this worker is stopped after 30 idle seconds.
+let starting: Promise<void> | undefined;
+function startEngine(): Promise<void> {
+  return (starting ??= (async () => {
+    const open = await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT' as chrome.runtime.ContextType] });
+    if (open.length) return;
+    await chrome.offscreen.createDocument({
+      url: ENGINE_PAGE, reasons: ['WORKERS' as chrome.offscreen.Reason], justification: 'Keeps the Japanese dictionary in memory so lookups are instant.',
+    });
+  })().catch((error) => { starting = undefined; throw error; }));
+}
+chrome.runtime.onInstalled.addListener(({ reason }) => {
+  void startEngine();
+  if (reason === 'install') void chrome.runtime.openOptionsPage();
+});
+chrome.runtime.onStartup.addListener(() => void startEngine());
+
+async function lookUp(query: Query): Promise<Card | null> {
+  const request: EngineRequest = { to: 'engine', query };
+  await startEngine();
+  const reply = await chrome.runtime.sendMessage<EngineRequest, { card: Card | null } | { error: string }>(request);
+  if ('error' in reply) throw new Error(reply.error);
+  return reply.card;
+}
+
+/** Content scripts run inside web pages, so nothing they send is taken as given. */
+function checked(query: unknown): Query | null {
+  const { text, sentence, offset, whole } = (query ?? {}) as Partial<Query>;
+  if (typeof text !== 'string' || typeof sentence !== 'string' || !Number.isInteger(offset)) return null;
+  if (!text.trim() || text.length > MAX_SELECTION || sentence.length > MAX_SELECTION * 2) return null;
+  return { text, sentence, offset: offset as number, whole: whole === true };
+}
+
+function modeFor(card: Card, { apiKey, autoExplain }: Settings): ExplainMode {
+  if (card.kind === 'kanji' || (card.kind === 'word' && !card.gap)) return 'none';
+  if (!apiKey) return 'no-key';
+  return autoExplain && card.text.length <= AUTO_LIMIT ? 'auto' : 'ask';
+}
+
+const isOff = (url: string | undefined, { offSites }: Settings) => {
+  try { return url !== undefined && offSites.includes(new URL(url).hostname); } catch { return false; }
+};
+
+async function answerLookup(query: Query, tabUrl: string | undefined): Promise<LookupReply | null> {
+  const s = await currentSettings();
+  if (isOff(tabUrl, s)) return null;
+  const card = await lookUp(query);
+  if (!card) return null;
+  const key = cardKey(card, query);
+  const [explanation, turns] = await Promise.all([savedAnswer(key), savedChat(key)]);
+  return { card, mode: explanation ? 'none' : modeFor(card, s), explanation, chat: turns, canChat: Boolean(s.apiKey) };
+}
+
+chrome.runtime.onMessage.addListener((message: Request | EngineRequest, sender, reply) => {
+  if (message.to !== 'background' || sender.id !== chrome.runtime.id) return;
+  if (message.type === 'warm') { void startEngine(); return; }
+  if (message.type === 'open-settings') { void chrome.runtime.openOptionsPage(); return; }
+  const query = checked(message.query);
+  if (!query) { reply(null); return; }
+  answerLookup(query, sender.tab?.url).then(reply, (error) => { console.error('Lookup failed', error); reply(null); });
+  return true;
+});
+
+chrome.runtime.onConnect.addListener((port) => {
+  const stop = new AbortController();
+  port.onDisconnect.addListener(() => stop.abort());
+  const send = (message: PortReply) => { if (!stop.signal.aborted) port.postMessage(message); };
+  port.onMessage.addListener((request: PortRequest) => {
+    const work = port.name === 'chat' ? answerQuestion(request, stop.signal, send) : answerCard(request, stop.signal, send);
+    work.catch((error) => {
+      if (stop.signal.aborted) return;
+      if (!(error instanceof HaikuError)) console.error('Haiku request failed', error);
+      const known = error instanceof HaikuError;
+      send({ type: 'error', message: known ? error.message : 'Something went wrong. Try again.', settings: known && error.settings });
+    });
+  });
+});
+
+async function prepare(request: PortRequest) {
+  const query = checked(request.query);
+  const { apiKey } = await currentSettings();
+  if (!apiKey) throw new HaikuError('Add your Anthropic API key first.', true);
+  const card = query && await lookUp(query);
+  if (!query || !card) throw new HaikuError('There is nothing to explain here.');
+  return { query, apiKey, card, key: cardKey(card, query) };
+}
+
+async function answerCard(request: PortRequest, signal: AbortSignal, send: (m: PortReply) => void) {
+  const { query, apiKey, card, key } = await prepare(request);
+  const saved = await savedAnswer(key);
+  const explanation = saved ?? await explain(apiKey, card, query, signal, (part) => send({ type: 'explanation', explanation: part, done: false }));
+  if (!saved) await saveAnswer(key, explanation);
+  send({ type: 'explanation', explanation, done: true });
+}
+
+async function answerQuestion(request: PortRequest, signal: AbortSignal, send: (m: PortReply) => void) {
+  const question = 'question' in request && typeof request.question === 'string' ? request.question.trim().slice(0, MAX_QUESTION) : '';
+  if (!question) return;
+  const { query, apiKey, card, key } = await prepare(request);
+  const [explanation, earlier] = await Promise.all([savedAnswer(key), savedChat(key)]);
+  const turns = [...earlier, { role: 'user' as const, text: question }];
+  const text = await chat(apiKey, card, query, explanation, turns, signal, (soFar) => send({ type: 'chat', text: soFar, done: false }));
+  await saveChat(key, [...turns, { role: 'assistant', text }]);
+  send({ type: 'chat', text, done: true });
+}

@@ -1,0 +1,27 @@
+{
+  "name": "sensei",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Select Japanese text in Chrome and get an explanation card: dictionary first, Claude Haiku when the dictionary is not enough.",
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "data": "node scripts/build-data.mjs",
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node scripts/test.mjs",
+    "e2e": "node test/e2e/run.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.25.0",
+    "kuromoji": "0.1.2",
+    "pdfjs-dist": "6.5.438"
+  },
+  "devDependencies": {
+    "@types/chrome": "0.3.10",
+    "@types/node": "26.6.12",
+    "esbuild": "0.28.2",
+    "path-browserify": "1.0.1",
+    "typescript": "7.1.2"
+  }
+}

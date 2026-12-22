@@ -1,0 +1,73 @@
+import Anthropic from '@anthropic-ai/sdk';
+import type { Card, ChatTurn, Explanation, Query } from '../types';
+import { CARD_SYSTEM, cardPrompt, chatSystem, parseCard, withoutEmoji } from './prompts';
+
+declare const __API_BASE__: string;
+
+const MODEL = 'claude-haiku-5-5';
+
+/** A problem worth showing as is. `settings` means the fix is in the settings page. */
+export class HaikuError extends Error {
+  constructor(message: string, readonly settings = false) { super(message); }
+}
+
+const client = (apiKey: string) => new Anthropic({
+  apiKey, baseURL: __API_BASE__ || undefined, timeout: 45_000, maxRetries: 1,
+  // The key belongs to the person running this extension and never leaves its own background worker.
+  dangerouslyAllowBrowser: true,
+});
+
+async function stream(apiKey: string, system: string, messages: Anthropic.MessageParam[], signal: AbortSignal, onText: (text: string) => void): Promise<string> {
+  try {
+    const run = client(apiKey).messages.stream({
+      model: MODEL,
+      // Room for Haiku's own thinking as well as a short answer.
+      max_tokens: 4000,
+      output_config: { effort: 'low' },
+      system, messages,
+    }, { signal });
+    run.on('text', (_, soFar) => onText(soFar));
+    const message = await run.finalMessage();
+    if (message.stop_reason === 'refusal') throw new HaikuError('Haiku declined to explain this text.');
+    if (message.stop_reason === 'max_tokens') throw new HaikuError('The answer was cut off. Try a shorter selection.');
+    return message.content.map((block) => (block.type === 'text' ? block.text : '')).join('');
+  } catch (error) {
+    throw readable(error);
+  }
+}
+
+function readable(error: unknown): unknown {
+  if (error instanceof Anthropic.APIUserAbortError || error instanceof HaikuError) return error;
+  if (error instanceof Anthropic.AuthenticationError) return new HaikuError('Your API key was not accepted.', true);
+  if (error instanceof Anthropic.PermissionDeniedError) return new HaikuError('Your API key is not allowed to use Haiku.', true);
+  if (error instanceof Anthropic.RateLimitError) return new HaikuError('Too many requests right now. Try again in a moment.');
+  if (error instanceof Anthropic.APIConnectionError) return new HaikuError('Could not reach Anthropic. Check your connection.');
+  if (error instanceof Anthropic.APIError) {
+    const detail = (error.error as { error?: { message?: string } } | undefined)?.error?.message;
+    return new HaikuError(detail ? `Anthropic says: ${detail}` : 'Anthropic had a problem. Try again in a moment.');
+  }
+  return error;
+}
+
+export async function explain(apiKey: string, card: Card, query: Query, signal: AbortSignal, onPart: (e: Explanation) => void): Promise<Explanation> {
+  const text = await stream(apiKey, CARD_SYSTEM, [{ role: 'user', content: cardPrompt(card, query) }], signal, (soFar) => onPart(parseCard(soFar, card)));
+  const explanation = parseCard(text, card);
+  if (!explanation.insight && !explanation.meaning) throw new HaikuError('Haiku\'s answer did not make sense. Try again.');
+  return explanation;
+}
+
+export async function chat(apiKey: string, card: Card, query: Query, explanation: Explanation | undefined, turns: ChatTurn[], signal: AbortSignal, onText: (text: string) => void): Promise<string> {
+  const messages = turns.map((t) => ({ role: t.role, content: t.text }));
+  const text = withoutEmoji(await stream(apiKey, chatSystem(card, query, explanation), messages, signal, (soFar) => onText(withoutEmoji(soFar)))).trim();
+  if (!text) throw new HaikuError('Haiku sent an empty answer. Try again.');
+  return text;
+}
+
+/** Costs nothing: asks for the model's details, which fails if the key is wrong. */
+export async function checkKey(apiKey: string): Promise<void> {
+  try {
+    await client(apiKey).models.retrieve(MODEL);
+  } catch (error) {
+    throw readable(error);
+  }
+}

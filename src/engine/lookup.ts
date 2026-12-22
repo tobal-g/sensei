@@ -1,0 +1,281 @@
+import type { Candidate, Card, Entry, Gap, KanjiInfo, Part, Query, Sense } from '../types';
+import type { Dictionary } from './dictionary';
+import { VS, deinflect, matchesClass, type Grammar } from './deinflect';
+import { PATTERNS, particleNote, posName } from './grammar';
+import { toHiragana, type Token, type Tokenizer } from './tokenizer';
+
+const KANJI = /\p{Script=Han}/u;
+const EDGE = /^[\s\p{P}\p{S}]+|[\s\p{P}\p{S}]+$/gu;
+const MAX_SPAN = 9;
+const MAX_CANDIDATES = 5;
+const EASY_SENSES = 3;
+
+interface Placed extends Token { at: number }
+interface Match { entry: Entry; lemma: string; classes: number; steps: (string | Grammar)[]; suffix?: string }
+
+const isPlain = (step: string | Grammar): step is string => typeof step === 'string';
+const hasGrammar = (m: { steps: (string | Grammar)[] }) => !m.steps.every(isPlain);
+
+export class Engine {
+  constructor(private readonly dictionary: Dictionary, private readonly tokenizer: Tokenizer) {}
+
+  lookup(query: Query): Card | null {
+    const lead = query.text.match(/^[\s\p{P}\p{S}]+/u)?.[0].length ?? 0;
+    let text = query.text.replace(EDGE, '');
+    if (!text) return null;
+    const offset = query.offset + lead;
+    const inSentence = query.sentence.startsWith(text, offset);
+    const tokens = this.place(inSentence ? query.sentence : text);
+    let start = inSentence ? offset : 0;
+    if (query.whole) {
+      const word = this.wordAt(tokens, start);
+      if (word) { start = word.at; text = word.surface_form; }
+    }
+    const token = tokens.find((t) => t.at === start);
+
+    if (!query.whole && [...text].length === 1 && KANJI.test(text)) {
+      const info = this.dictionary.kanji(text);
+      const aWordHere = token?.surface_form === text && this.dictionary.find(text).some((e) => e.f < 99);
+      if (info && !aWordHere) return { kind: 'kanji', text, kanji: info };
+    } else {
+      text = this.wholeWord(text, start, tokens);
+    }
+    return this.word(text, token, inSentence && query.sentence !== text) ?? {
+      kind: 'phrase', text, parts: this.parts(this.covering(tokens, start, text)),
+    };
+  }
+
+  private place(text: string): Placed[] {
+    let at = 0;
+    return this.tokenizer.tokenize(text).map((t) => {
+      const placed = { ...t, at };
+      at += t.surface_form.length;
+      return placed;
+    });
+  }
+
+  /** The sentence's own tokens when they line up with the selection, which reads it better than on its own. */
+  private covering(tokens: Placed[], start: number, text: string): Placed[] {
+    const inside = tokens.filter((t) => t.at >= start && t.at + t.surface_form.length <= start + text.length);
+    return inside.map((t) => t.surface_form).join('') === text ? inside : this.place(text);
+  }
+
+  /** The word a position belongs to. て in 行って belongs to 行っ. */
+  private wordAt(tokens: Placed[], position: number): Placed | undefined {
+    let n = tokens.findIndex((t) => t.at <= position && position < t.at + t.surface_form.length);
+    while (n > 0 && (tokens[n].pos === '助動詞' || tokens[n].pos_detail_1 === '接続助詞' || tokens[n].pos_detail_1 === '接尾') && ['動詞', '形容詞', '助動詞'].includes(tokens[n - 1].pos)) n--;
+    return tokens[n];
+  }
+
+  /** Double-clicking 引っ越して selects only 引っ越し. Grow it to the end of the verb, but not into the grammar after it. */
+  private wholeWord(text: string, start: number, tokens: Placed[]): string {
+    const first = tokens.findIndex((t) => t.at === start);
+    if (first < 0 || !['動詞', '形容詞'].includes(tokens[first].pos)) return text;
+    let best = text;
+    let span = '';
+    for (const t of tokens.slice(first, first + MAX_SPAN)) {
+      if (span && !['助動詞', '助詞', '動詞'].includes(t.pos)) break;
+      span += t.surface_form;
+      if (span.length <= text.length || !span.startsWith(text)) continue;
+      if (this.matches(span).some((m) => !hasGrammar(m) && m.steps.length && m.lemma === tokens[first].basic_form)) best = span;
+    }
+    return best;
+  }
+
+  /** Every dictionary word the text could be. */
+  private matches(text: string): Match[] {
+    const found: Match[] = [];
+    for (const d of deinflect(text)) {
+      for (const entry of this.dictionary.find(d.lemma)) {
+        if (entry.s.some((s) => matchesClass(s.p, d.classes))) found.push({ entry, ...d });
+      }
+      // 勉強する is stored as the noun 勉強.
+      if (d.classes & VS && d.lemma.length > 2 && d.lemma.endsWith('する')) {
+        for (const entry of this.dictionary.find(d.lemma.slice(0, -2))) {
+          if (entry.s.some((s) => s.p.includes('vs'))) found.push({ entry, ...d, suffix: 'する' });
+        }
+      }
+    }
+    for (const [ending, form] of [['な', 'な'], ['に', 'に']]) {
+      if (!text.endsWith(ending) || text.length < 2) continue;
+      const lemma = text.slice(0, -1);
+      for (const entry of this.dictionary.find(lemma)) {
+        if (entry.s.some((s) => s.p.includes('adj-na'))) found.push({ entry, lemma, classes: 0, steps: [form] });
+      }
+    }
+    return found;
+  }
+
+  private word(text: string, token: Placed | undefined, hasContext: boolean): Card | null {
+    if (Object.hasOwn(PATTERNS, text)) return null;
+    let matches = this.matches(text).filter((m) => !hasGrammar(m));
+    if (!matches.length) return null;
+
+    const isTokenLemma = (m: Match) => token !== undefined && (m.lemma === token.basic_form || m.entry.k.includes(token.basic_form));
+    const reading = toHiragana(token?.surface_form === text ? token.reading ?? '' : '');
+    const score = (m: Match) =>
+      (hasContext && isTokenLemma(m) ? 40 : 0) + (m.steps.length ? 0 : 30) + (reading && m.entry.r.some(([r]) => toHiragana(r) === reading) ? 20 : 0) +
+      (this.usuallyKana(m.entry) === !KANJI.test(text) ? 2 : 0) + (99 - m.entry.f) / 10;
+    matches.sort((a, b) => score(b) - score(a));
+
+    // Rare words and accidental readings such as a bare verb stem only count when nothing better fits.
+    const likely = matches.filter((m, n) => n === 0 || (m.entry.f < 99 && (isTokenLemma(m) || !isBareForm(m.steps))));
+    const unique = new Map<number, Match>();
+    for (const m of likely) if (!unique.has(m.entry.i)) unique.set(m.entry.i, m);
+    matches = [...unique.values()].slice(0, MAX_CANDIDATES);
+
+    const candidates = matches.map((m) => this.candidate(text, m, reading));
+    const [first] = candidates;
+    let gap: Gap | null = null;
+    if (candidates.length > 1) gap = 'ambiguous';
+    else if (first.senses.length > EASY_SENSES) gap = 'many-meanings';
+    else if (!first.senses.some((s) => s.example)) gap = 'no-example';
+    return { kind: 'word', text, candidates, gap, kanji: this.kanjiIn(first.lemma) };
+  }
+
+  private usuallyKana = (entry: Entry) => !entry.k.length || (entry.s[0].m?.includes('uk') ?? false);
+
+  private candidate(text: string, m: Match, tokenReading: string): Candidate {
+    const { entry } = m;
+    const base = m.suffix ? m.lemma.slice(0, -m.suffix.length) : m.lemma;
+    const spelled = entry.k.includes(base) ? base : undefined;
+    const readings = entry.r.filter(([, only]) => !only || !spelled || only.includes(spelled)).map(([r]) => r);
+    const baseReading = !spelled && entry.r.some(([r]) => r === base) ? base
+      : (!m.steps.length && readings.find((r) => toHiragana(r) === tokenReading)) || readings[0] || entry.r[0][0];
+    const written = spelled ?? (KANJI.test(base) ? base : this.usuallyKana(entry) ? base : entry.k[0]);
+    const lemma = written + (m.suffix ?? '');
+    const lemmaReading = baseReading + (m.suffix ?? '');
+    const inflected = m.steps.length > 0;
+    const forms = tidy(m.steps).filter(isPlain);
+    const senses = usable(entry.s, m.classes);
+    return {
+      id: entry.i, lemma, lemmaReading,
+      reading: inflected ? inflectReading(text, m.lemma, lemmaReading) : lemmaReading,
+      pos: m.suffix ? 'する verb' : posName(senses[0].p, inflected),
+      form: !forms.length ? '' : forms.at(-1) === 'stem' ? forms.join(' + ') : `${forms.join(' + ')} form`,
+      senses: senses.map((s) => ({ gloss: s.g.join('; '), example: s.x })),
+    };
+  }
+
+  private kanjiIn(text: string): KanjiInfo[] {
+    return [...new Set([...text].filter((c) => KANJI.test(c)))].slice(0, 5).map((c) => this.dictionary.kanji(c)).filter((k) => k !== null);
+  }
+
+  /** A sentence, one word at a time, with the particles and grammar after each word. */
+  private parts(tokens: Placed[]): Part[] {
+    const parts: Part[] = [];
+    for (let i = 0; i < tokens.length;) {
+      const token = tokens[i];
+      if (token.pos === '記号' || !token.surface_form.trim()) { i++; continue; }
+      const particle = parts.length && !this.pattern(tokens, i) ? particleNote(token) : null;
+      const previous = parts.at(-1);
+      if (particle && previous && tokens[i - 1]?.pos !== '記号') {
+        previous.text += token.surface_form;
+        previous.reading += toHiragana(token.surface_form);
+        previous.notes.push(particle);
+        i++;
+        // でした and だった are one word to a reader.
+        if (particle === 'was' && tokens[i]?.surface_form === 'た') { previous.text += 'た'; previous.reading += 'た'; i++; }
+        continue;
+      }
+      const { part, length } = this.pattern(tokens, i) ?? this.longestWord(tokens, i);
+      parts.push(part);
+      i += length;
+    }
+    return parts;
+  }
+
+  private span(tokens: Placed[], i: number, length: number): string | null {
+    const slice = tokens.slice(i, i + length);
+    return slice.length < length || slice.some((t) => t.pos === '記号') ? null : slice.map((t) => t.surface_form).join('');
+  }
+
+  /** A grammar pattern such as ことになりました, which only counts after another word. */
+  private pattern(tokens: Placed[], i: number): { part: Part; length: number } | null {
+    if (i === 0 || tokens[i - 1].pos === '記号') return null;
+    for (let length = Math.min(MAX_SPAN, tokens.length - i); length > 0; length--) {
+      const text = this.span(tokens, i, length);
+      if (!text) continue;
+      const hit = deinflect(text).find((d) => !hasGrammar(d) && Object.hasOwn(PATTERNS, d.lemma));
+      if (hit) return { part: { text, reading: this.read(tokens.slice(i, i + length)), gloss: PATTERNS[hit.lemma], notes: notesFor(hit.steps) }, length };
+    }
+    return null;
+  }
+
+  private longestWord(tokens: Placed[], i: number): { part: Part; length: number } {
+    const token = tokens[i];
+    const functional = token.pos === '助詞' || token.pos === '助動詞';
+    for (let length = functional ? 1 : Math.min(MAX_SPAN, tokens.length - i); length > 0; length--) {
+      const text = this.span(tokens, i, length);
+      if (!text) continue;
+      const last = tokens[i + length - 1];
+      const candidates = this.matches(text).filter((m) => {
+        if (length === 1) return !hasGrammar(m);
+        const sameWord = m.lemma === token.basic_form || (m.suffix !== undefined && m.lemma === token.surface_form + m.suffix);
+        if (sameWord) return m.steps.length > 0;
+        // A longer word in the dictionary, such as 一緒に or 気になる. It has to be a known one, so particles are not swallowed by chance.
+        if (['助詞', '助動詞'].includes(last.pos) && !m.steps.length && text.length <= 2) return false;
+        if (hasGrammar(m) || isBareForm(m.steps) || m.steps.at(-1) === 'な') return false;
+        return m.entry.f < 99 || (m.entry.s[0].p.includes('exp') && text.length > 3);
+      });
+      if (!candidates.length) continue;
+      const read = this.read(tokens.slice(i, i + length));
+      const score = (m: Match) => (m.lemma === token.basic_form ? 40 : 0) + (m.steps.length ? 0 : 20) +
+        (m.entry.r.some(([r]) => toHiragana(r) === read) ? 20 : 0) + (this.usuallyKana(m.entry) === !KANJI.test(text) ? 2 : 0) + (99 - m.entry.f) / 10 - m.steps.length;
+      const best = candidates.sort((a, b) => score(b) - score(a))[0];
+      const [sense] = usable(best.entry.s, best.classes);
+      return {
+        part: { text, reading: read, gloss: sense.g[0], notes: notesFor(best.steps) },
+        length,
+      };
+    }
+    return { part: { text: token.surface_form, reading: this.read([token]), gloss: token.pos_detail_1 === '固有名詞' ? 'a name' : '', notes: [] }, length: 1 };
+  }
+
+  private read = (tokens: Token[]) => tokens.map((t) => toHiragana(t.reading ?? t.surface_form)).join('');
+}
+
+/** Leaves out meanings no longer in use, unless there is nothing else. */
+function usable(senses: Sense[], classes: number): Sense[] {
+  const fitting = senses.filter((s) => matchesClass(s.p, classes) || s.p.includes('vs'));
+  const current = fitting.filter((s) => !s.m?.some((m) => ['arch', 'obs', 'rare'].includes(m)));
+  return current.length ? current : fitting.length ? fitting : senses;
+}
+
+/** A bare stem or command is a common accident: 引っ越し is a noun far more often than half a verb. */
+const isBareForm = (steps: (string | Grammar)[]) => steps.at(-1) === 'stem' || steps.at(-1) === 'command';
+
+/** Drops steps that the next one already says, and settles られる after a causative. */
+function tidy(steps: (string | Grammar)[]): (string | Grammar)[] {
+  return steps.flatMap((step, n) => {
+    const next = steps[n + 1];
+    if (step === 'negative' && next && !isPlain(next) && next.name.startsWith('な')) return [];
+    if (step === 'て' && n < steps.length - 1) return [];
+    if (step === 'passive or potential' && steps[n - 1] === 'causative') return ['passive'];
+    return [step];
+  });
+}
+
+/** Notes for a breakdown row. Politeness changes nothing in the meaning, so it is left out. */
+function notesFor(steps: (string | Grammar)[]): string[] {
+  return tidy(steps).flatMap((step) => {
+    if (!isPlain(step)) return [`${step.name}: ${step.note}`];
+    if (step === 'て' || step === 'polite て') return ['and then'];
+    if (['polite', 'stem', 'adverb', 'に', 'な', 'noun'].includes(step)) return [];
+    return [step.replace('polite ', '')];
+  });
+}
+
+/** ひっこす + 引っ越して -> ひっこして. 来る is the one verb whose stem is read differently in each form. */
+export function inflectReading(text: string, lemma: string, lemmaReading: string): string {
+  let shared = 0;
+  while (shared < text.length && text[shared] === lemma[shared]) shared++;
+  const tail = lemma.slice(shared);
+  const ending = text.slice(shared);
+  if (lemma.endsWith('来る') && lemmaReading.endsWith('くる')) {
+    const sound = /^(ない|なか|な|られ|させ|よう|い|ず)/.test(ending) ? 'こ' : /^れば/.test(ending) ? 'く' : 'き';
+    return lemmaReading.slice(0, -2) + sound + ending;
+  }
+  return lemmaReading.endsWith(tail) ? lemmaReading.slice(0, lemmaReading.length - tail.length) + ending : lemmaReading;
+}
+

@@ -1,0 +1,50 @@
+// Builds the extension into dist/. Downloads and packs the dictionaries first if they are missing.
+import { build } from 'esbuild';
+import { execFileSync } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+process.chdir(root);
+const out = process.env.SENSEI_OUT ?? 'dist';
+
+if (!existsSync('data/dict.bin') || !existsSync('data/kanji.json')) execFileSync(process.execPath, ['scripts/build-data.mjs'], { stdio: 'inherit' });
+
+rmSync(out, { recursive: true, force: true });
+mkdirSync(`${out}/data`, { recursive: true });
+
+const kuromojiInBrowser = {
+  name: 'kuromoji-in-browser',
+  setup(b) {
+    b.onResolve({ filter: /NodeDictionaryLoader/ }, () => ({ path: path.join(root, 'src/engine/kuromoji-loader.cjs') }));
+    b.onResolve({ filter: /^path$/ }, () => ({ path: path.join(root, 'node_modules/path-browserify/index.js') }));
+  },
+};
+const shared = {
+  bundle: true, minify: true, target: 'chrome120', legalComments: 'none', logLevel: 'warning', outdir: out,
+  loader: { '.css': 'text' }, plugins: [kuromojiInBrowser],
+  // Only the tests set this, to talk to a stand-in for Anthropic.
+  define: { __API_BASE__: JSON.stringify(process.env.SENSEI_API_BASE ?? '') },
+};
+await Promise.all([
+  build({ ...shared, format: 'iife', entryPoints: { content: 'src/content/index.ts' } }),
+  build({
+    ...shared, format: 'esm',
+    entryPoints: { background: 'src/background/index.ts', engine: 'src/engine/page.ts', popup: 'src/pages/popup.ts', options: 'src/pages/options.ts', reader: 'src/reader/index.ts' },
+  }),
+]);
+
+const pdfjs = 'node_modules/pdfjs-dist';
+cpSync('static', out, { recursive: true });
+cpSync('data/dict.bin', `${out}/data/dict.bin`);
+cpSync('data/kanji.json', `${out}/data/kanji.json`);
+cpSync('node_modules/kuromoji/dict', `${out}/data/tokenizer`, { recursive: true });
+for (const folder of ['cmaps', 'standard_fonts', 'wasm', 'iccs']) {
+  // quickjs runs scripts embedded in PDFs, which this reader never does.
+  cpSync(`${pdfjs}/${folder}`, `${out}/pdf/${folder}`, { recursive: true, filter: (file) => !/quickjs/i.test(path.basename(file)) });
+}
+cpSync(`${pdfjs}/build/pdf.worker.min.mjs`, `${out}/pdf/pdf.worker.min.mjs`);
+cpSync(`${pdfjs}/web/pdf_viewer.css`, `${out}/pdf/pdf_viewer.css`);
+cpSync(`${pdfjs}/web/images`, `${out}/pdf/images`, { recursive: true });
+console.log(`Built ${out}`);
