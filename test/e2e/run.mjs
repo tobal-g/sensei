@@ -458,6 +458,26 @@ group('pages', { saveKey: true }, async ({ context, page, home, account, setSett
     assert.match(result.value, /^blocked/);
   });
 
+  await check('an update clears answers from older instructions, and keeps newer answers and all chats', async () => {
+    const left = await context.serviceWorkers()[0].evaluate(async () => {
+      const db = await new Promise((resolve) => { const open = indexedDB.open('sensei'); open.onsuccess = () => resolve(open.result); });
+      const keys = (store) => new Promise((resolve) => { const all = db.transaction(store).objectStore(store).getAllKeys(); all.onsuccess = () => resolve(all.result); });
+      const current = Number((await keys('answers'))[0].split('|')[0]);
+      await new Promise((resolve) => {
+        const change = db.transaction(['answers', 'chats'], 'readwrite');
+        change.objectStore('answers').put({ insight: 'old' }, `${current - 1}|sentence|a|b`);
+        change.objectStore('answers').put({ insight: 'new' }, `${current}|sentence|a|b`);
+        change.objectStore('chats').put([{ role: 'user', text: 'kept' }], 'sentence|a|b');
+        change.oncomplete = resolve;
+      });
+      chrome.runtime.onInstalled.dispatch({ reason: 'update', previousVersion: '1.0.0' });
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      const answers = await keys('answers');
+      return { old: answers.filter((k) => !k.startsWith(`${current}|`)), kept: answers.includes(`${current}|sentence|a|b`), chat: (await keys('chats')).includes('sentence|a|b') };
+    });
+    assert.deepEqual(left, { old: [], kept: true, chat: true });
+  });
+
   await check('typing in the toolbar popup', async () => {
     const popup = await context.newPage();
     await popup.setViewportSize({ width: 380, height: 560 });

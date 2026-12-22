@@ -48,6 +48,21 @@ test('the sentence decides between words that look the same', () => {
   assert.ok(word('はし', 'はしで食べる').candidates.length > 1);
 });
 
+test('in plain kana, everyday words come before rare ones', () => {
+  const first = (text: string) => word(text).candidates[0].senses[0].gloss;
+  assert.match(first('たい'), /want to do/);
+  assert.match(first('ここ'), /here/);
+  assert.match(first('から'), /from/);
+  assert.match(first('どう'), /how/);
+  assert.match(first('くれる'), /to give/);
+  assert.match(first('ある'), /to be/);
+  assert.match(first('こと'), /thing/);
+  assert.match(first('だけ'), /only/);
+  assert.match(first('はし'), /bridge/);
+  assert.match(first('はな'), /flower/);
+  assert.ok(word('そう').candidates.some((c) => /in that way/.test(c.senses.map((s) => s.gloss).join())));
+});
+
 test('gaps in the dictionary are named', () => {
   assert.equal(word('来て', '日本に来て三年です').gap, 'many-meanings');
   const none = word('引っ越し祝い');

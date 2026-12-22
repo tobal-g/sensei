@@ -33,6 +33,8 @@ export function cardKey(card: Card, query: Query): string {
 const answerKey = (key: string) => `${PROMPT_VERSION}|${key}`;
 export const savedAnswer = (key: string) => run<Explanation | undefined>('answers', 'readonly', (s) => s.get(answerKey(key)));
 export const saveAnswer = (key: string, explanation: Explanation) => run('answers', 'readwrite', (s) => s.put(explanation, answerKey(key)));
+/** Answers from earlier prompts are never shown again. Chats have no version and stay. */
+export const dropOldAnswers = () => Promise.all([IDBKeyRange.upperBound(answerKey(''), true), IDBKeyRange.lowerBound(answerKey('\uffff'))].map((old) => run('answers', 'readwrite', (s) => s.delete(old))));
 export const savedChat = async (key: string) => (await run<ChatTurn[] | undefined>('chats', 'readonly', (s) => s.get(key))) ?? [];
 export const saveChat = (key: string, turns: ChatTurn[]) => run('chats', 'readwrite', (s) => s.put(turns, key));
 

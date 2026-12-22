@@ -2,7 +2,7 @@ import type { EngineRequest, PortReply, PortRequest, Request } from '../messages
 import { readSettings, type Settings } from '../settings';
 import { AUTO_LIMIT, MAX_SELECTION, type Card, type ExplainMode, type LookupReply, type Query } from '../types';
 import { HaikuError, chat, explain } from './haiku';
-import { cardKey, saveAnswer, saveChat, savedAnswer, savedChat } from './store';
+import { cardKey, dropOldAnswers, saveAnswer, saveChat, savedAnswer, savedChat } from './store';
 
 const ENGINE_PAGE = 'engine.html';
 const MAX_QUESTION = 2000;
@@ -27,6 +27,7 @@ function startEngine(): Promise<void> {
 }
 chrome.runtime.onInstalled.addListener(({ reason }) => {
   void startEngine();
+  if (reason === 'update') void dropOldAnswers();
   if (reason === 'install') void chrome.runtime.openOptionsPage();
 });
 chrome.runtime.onStartup.addListener(() => void startEngine());

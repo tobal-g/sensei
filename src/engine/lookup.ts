@@ -7,6 +7,8 @@ import { toHiragana, type Token, type Tokenizer } from './tokenizer';
 const KANJI = /\p{Script=Han}/u;
 const EDGE = /^[\s\p{P}\p{S}]+|[\s\p{P}\p{S}]+$/gu;
 const MAX_SPAN = 9;
+/** JMdict codes for endings, adverbs, pronouns and the like. */
+const SMALL_WORDS = new Set(['aux', 'aux-v', 'aux-adj', 'adv', 'conj', 'pn', 'int', 'suf', 'exp', 'cop']);
 const MAX_CANDIDATES = 5;
 const EASY_SENSES = 3;
 
@@ -116,7 +118,7 @@ export class Engine {
     const reading = toHiragana(token?.surface_form === text ? token.reading ?? '' : '');
     const score = (m: Match) =>
       (hasContext && isTokenLemma(m) ? 40 : 0) + (m.steps.length ? 0 : 30) + (reading && m.entry.r.some(([r]) => toHiragana(r) === reading) ? 20 : 0) +
-      (this.usuallyKana(m.entry) === !KANJI.test(text) ? 2 : 0) + (99 - m.entry.f) / 10;
+      (this.usuallyKana(m.entry) === !KANJI.test(text) ? 2 : 0) + (KANJI.test(text) ? 0 : this.kanaBonus(m.entry)) + (99 - m.entry.f) / 10;
     matches.sort((a, b) => score(b) - score(a));
 
     // Rare words and accidental readings such as a bare verb stem only count when nothing better fits.
@@ -132,6 +134,18 @@ export class Engine {
     else if (first.senses.length > EASY_SENSES) gap = 'many-meanings';
     else if (!first.senses.some((s) => s.example)) gap = 'no-example';
     return { kind: 'word', text, candidates, gap, kanji: this.kanjiIn(first.lemma) };
+  }
+
+  /**
+   * The frequencies come from newspapers, where そう is more often a surname or a monk than "so". In plain kana, the small
+   * words of everyday Japanese are far more likely.
+   */
+  private kanaBonus(entry: Entry): number {
+    if (entry.f >= 99 || !this.usuallyKana(entry)) return 0;
+    const { p } = entry.s[0];
+    if (p.some((code) => SMALL_WORDS.has(code))) return 12;
+    // Some particles also have rare uses, such as こと in commands, which must not beat the common noun.
+    return p.includes('prt') ? 4 : p.some((code) => code.startsWith('v') || code === 'adj-pn') ? 6 : 0;
   }
 
   private usuallyKana = (entry: Entry) => !entry.k.length || (entry.s[0].m?.includes('uk') ?? false);
