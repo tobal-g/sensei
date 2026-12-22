@@ -65,6 +65,8 @@ export interface Query {
   offset: number;
   /** Set for a double-click, which asks about the word under the pointer even though Chrome often selects only a piece of it. */
   whole?: boolean;
+  /** Set when the page does not give the sentence around the text, as in Google Docs. */
+  alone?: boolean;
 }
 
 /** Haiku's part of a card. Fields arrive one by one while it writes. */

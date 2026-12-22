@@ -54,7 +54,7 @@ export function cardPrompt(card: Card, query: Query): string {
     // This answer is saved for the word and reused everywhere, so it must not depend on the sentence.
     return `<selected>${card.candidates[0].lemma}</selected>\n\nDictionary\n${meanings(card)}\n\nExplain the word itself, not a particular sentence.\nWrite: INSIGHT, WATCH, EXAMPLE, ENGLISH`;
   }
-  return `${context(card.text, query)}\n\nDictionary\n${meanings(card)}\n\nWrite: PICK, MEANING, INSIGHT, WATCH, EXAMPLE, ENGLISH\nEXAMPLE and ENGLISH are only needed if the meaning you pick is marked [no example].`;
+  return `${query.alone ? `<selected>${card.text}</selected>\n${NO_SENTENCE}` : context(card.text, query)}\n\nDictionary\n${meanings(card)}\n\nWrite: PICK, MEANING, INSIGHT, WATCH, EXAMPLE, ENGLISH\nEXAMPLE and ENGLISH are only needed if the meaning you pick is marked [no example].`;
 }
 
 export function chatSystem(card: Card, query: Query, explanation?: Explanation): string {
@@ -77,6 +77,7 @@ ${context(card.text, query)}${dictionary}${shown ? `\n\nThe card says\n${shown}`
 }
 
 const context = (text: string, query: Query) => `<sentence>${query.sentence}</sentence>\n<selected>${text}</selected>`;
+const NO_SENTENCE = 'The sentence around it is not known, so do not describe one. Go by the most common use, and use WATCH for another reading or meaning it could just as well have.';
 
 function meanings(card: Extract<Card, { kind: 'word' }>): string {
   return card.candidates.map((c, n) => [

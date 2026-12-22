@@ -36,6 +36,12 @@ test('answers about a word are shared, answers about a sentence are not', () => 
   assert.equal(cardKey(plain, at('ジムに通って')), cardKey({ ...plain, text: '通います' }, at('学校に通います')));
 });
 
+test('a word without its sentence is explained by its most common use', () => {
+  const prompt = cardPrompt(card, { text: '通って', sentence: '通って', offset: 0, alone: true });
+  assert.match(prompt, /not known/);
+  assert.doesNotMatch(prompt, /<sentence>/);
+});
+
 test('emojis are removed, Japanese symbols are not', () => {
   assert.equal(withoutEmoji('良い\u{1F600} です\u{2764}\uFE0F ㊗ 〜 ★ 〒'), '良い です ㊗ 〜 ★ 〒');
 });

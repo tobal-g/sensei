@@ -32,13 +32,14 @@ You need [Node.js](https://nodejs.org) 22 or newer. If you were given a ready-ma
 5. The settings page opens. Paste an API key from the [Claude Console](https://platform.claude.com/settings/keys) to turn on Haiku. The dictionary works without one.
 6. Reload tabs that were already open.
 
-After changing the code, run `npm run build` again and press the reload arrow on `chrome://extensions`.
+To update, replace the files in the same folder and press the reload arrow on `chrome://extensions`. Chrome ties the API key and saved answers to the folder's location, so do not move or rename it. After changing the code, run `npm run build` first.
 
 ## Use
 
 | To do this | Do this |
 | --- | --- |
 | Look something up | Select it, or double-click a word |
+| Look something up in Google Docs | Drag over it with the mouse. Select the whole phrase for the best answer. A double-click there selects one character, so it shows a single kanji |
 | Close the card | Press Escape or click elsewhere. An open chat closes with Escape or the close button |
 | Look up text you cannot select | Click the toolbar button and type or paste it |
 | Read a PDF | With the PDF open in Chrome, click the toolbar button, then the button that opens it in the reader. You can also drop a file on the reader |
@@ -57,7 +58,8 @@ After changing the code, run `npm run build` again and press the reload arrow on
 
 - Text inside images, such as manga and scanned PDFs, cannot be selected, so it is not supported yet.
 - Chrome's own PDF viewer does not let extensions see the selection. Use the included reader.
-- Apps that draw their text as a picture, such as Google Docs, do not share the selection. Paste the text into the toolbar popup.
+- Google Docs draws its text as a picture and only hands over what you selected, not the sentence around it. For a single word, the card shows the likely meaning. This relies on how Google Docs works today, so a change by Google could break it. If it does, paste the text into the toolbar popup.
+- Other apps that draw their text as a picture do not share the selection. Paste the text into the toolbar popup.
 - Chrome does not allow extensions on its own pages or in the Chrome Web Store.
 
 ## Development
@@ -67,6 +69,7 @@ After changing the code, run `npm run build` again and press the reload arrow on
 | `npm run typecheck` | Checks the types |
 | `npm test` | Tests the dictionary, grammar and prompts |
 | `npm run e2e` | Tests the built extension in Chromium against a stand-in for the Claude API. Needs [Playwright](https://playwright.dev) installed globally |
+| `npm run e2e -- --google-docs` | Runs the Google Docs checks on a public sample document on the real site |
 | `npm run data` | Downloads the dictionaries again |
 | `node scripts/try.mjs 通って ジムに通ってみたいです` | Prints the instant card for a selection in a sentence |
 

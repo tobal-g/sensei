@@ -41,10 +41,10 @@ async function lookUp(query: Query): Promise<Card | null> {
 
 /** Content scripts run inside web pages, so nothing they send is taken as given. */
 function checked(query: unknown): Query | null {
-  const { text, sentence, offset, whole } = (query ?? {}) as Partial<Query>;
+  const { text, sentence, offset, whole, alone } = (query ?? {}) as Partial<Query>;
   if (typeof text !== 'string' || typeof sentence !== 'string' || !Number.isInteger(offset)) return null;
   if (!text.trim() || text.length > MAX_SELECTION || sentence.length > MAX_SELECTION * 2) return null;
-  return { text, sentence, offset: offset as number, whole: whole === true };
+  return { text, sentence, offset: offset as number, whole: whole === true, alone: alone === true };
 }
 
 function modeFor(card: Card, { apiKey, autoExplain }: Settings): ExplainMode {

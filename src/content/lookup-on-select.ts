@@ -3,6 +3,7 @@ import type { LookupReply, Query } from '../types';
 import { CardView } from '../ui/card-view';
 import css from '../ui/card.css';
 import frame from './frame.css';
+import { docsKeyboard, focusDocs, onDocsText, readDocsSelection, type Point } from './google-docs';
 import { readSelection } from './selection';
 
 const WIDTH = 372;
@@ -21,6 +22,9 @@ export function lookUpOnSelect() {
   let latest = 0;
   let warmed = 0;
   let keyTimer: number | undefined;
+  /** Where the pointer went down on the text of a Google Doc. */
+  let docsStart: Point | undefined;
+  let docsWatched: Document | undefined;
 
   // After an update the old script stays in open tabs, cut off from the extension.
   const connected = () => Boolean(chrome.runtime?.id);
@@ -28,10 +32,12 @@ export function lookUpOnSelect() {
 
   function close() {
     latest++;
+    const focused = host !== undefined && document.activeElement === host;
     view?.destroy();
     host?.remove();
     host = view = undefined;
     shown = '';
+    if (focused) focusDocs();
   }
 
   async function check(fromKeyboard: boolean, doubleClick = false) {
@@ -46,6 +52,17 @@ export function lookUpOnSelect() {
     if (doubleClick) read.query.whole = true;
     const id = JSON.stringify(read.query);
     if (id === shown) return;
+    await open(read, id);
+  }
+
+  async function checkDocs(from: Point, to: Point, doubleClick: boolean) {
+    if (!connected()) return;
+    const read = readDocsSelection(from, to, doubleClick);
+    if (read) await open(read, '');
+    else if (!view?.chatting) close();
+  }
+
+  async function open(read: { query: Query; rect: DOMRect }, id: string) {
     const turn = ++latest;
     const reply = await chrome.runtime.sendMessage<Request, LookupReply | null>({ to: 'background', type: 'lookup', query: read.query }).catch(() => null);
     if (turn !== latest) return;
@@ -73,11 +90,20 @@ export function lookUpOnSelect() {
     if ('popover' in host) { host.popover = 'manual'; host.showPopover(); }
   }
 
-  document.addEventListener('selectstart', () => {
+  function warm() {
     if (!connected() || Date.now() - warmed < WARM_EVERY) return;
     warmed = Date.now();
     void chrome.runtime.sendMessage<Request>({ to: 'background', type: 'warm' }).catch(() => {});
-  });
+  }
+  document.addEventListener('selectstart', warm);
+  const onEscape = (event: KeyboardEvent) => { if (event.key === 'Escape' && view) close(); };
+  document.addEventListener('pointerdown', (event) => {
+    docsStart = event.button === 0 && onDocsText(event) ? { x: event.clientX, y: event.clientY } : undefined;
+    if (!docsStart) return;
+    warm();
+    const keyboard = docsKeyboard();
+    if (keyboard && keyboard !== docsWatched) { docsWatched = keyboard; keyboard.addEventListener('keydown', onEscape, true); }
+  }, true);
   // Pointer events do not count clicks, mouse events do.
   let clicks = 0;
   document.addEventListener('mousedown', (event) => { clicks = event.detail; }, true);
@@ -85,7 +111,9 @@ export function lookUpOnSelect() {
     if (event.button !== 0 || isOurs(event)) return;
     // The selection settles just after the pointer is released. Chrome can hold back an ordinary timer for 50 ms here.
     const doubleClick = clicks === 2;
-    void scheduler.postTask(() => check(false, doubleClick), { priority: 'user-blocking' });
+    const from = docsStart;
+    const to = { x: event.clientX, y: event.clientY };
+    void scheduler.postTask(() => (from ? checkDocs(from, to, doubleClick) : check(false, doubleClick)), { priority: 'user-blocking' });
   }, true);
   document.addEventListener('keyup', (event) => {
     const editing = event.target instanceof HTMLElement && event.target.isContentEditable;
@@ -93,7 +121,7 @@ export function lookUpOnSelect() {
     clearTimeout(keyTimer);
     keyTimer = window.setTimeout(() => void check(true), KEYBOARD_PAUSE);
   }, true);
-  document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && view) close(); }, true);
+  document.addEventListener('keydown', onEscape, true);
 }
 
 /** Below the selection when there is room, otherwise above. It grows away from the selection, so it never covers it. */

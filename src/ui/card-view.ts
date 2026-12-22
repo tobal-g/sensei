@@ -45,7 +45,8 @@ export class CardView {
 
   private begin(delay: number) {
     this.waiting = true;
-    this.status.replaceChildren(this.card.kind === 'word' && this.card.gap === 'no-example' ? 'Adding an example' : 'Reading the sentence');
+    this.status.replaceChildren(this.card.kind === 'word' && this.card.gap === 'no-example' ? 'Adding an example'
+      : this.card.kind === 'word' && this.query.alone ? 'Finding the likely meaning' : 'Reading the sentence');
     this.status.classList.add('working');
     this.timer = window.setTimeout(() => {
       this.port = this.open('explain', { query: this.query }, (message) => {
@@ -129,7 +130,7 @@ export class CardView {
     return [
       h('p', { class: 'kind' }, ...mixed(kindLine(c))),
       plain ? h('div', { class: 'row' }, h('b', {}, 'Meaning:'), h('ol', {}, ...c.senses.map((s) => h('li', {}, brief(s.gloss)))))
-        : meaning ? row('Meaning here:', ...mixed(meaning))
+        : meaning ? row(this.query.alone ? 'Likely meaning:' : 'Meaning here:', ...mixed(meaning))
           : row('Meaning:', c.senses.length > 1 ? brief(chosen.gloss) : chosen.gloss),
       insight ? row('Key insight:', ...mixed(insight)) : null,
       watch ? row('Watch out:', ...mixed(watch)) : null,
@@ -139,6 +140,7 @@ export class CardView {
         example?.[1] ? reveal('Show English', 'english', () => h('p', {}, example[1])) : null,
         !plain && others.length ? reveal(`${others.length} other ${others.length === 1 ? 'meaning' : 'meanings'}`, 'others',
           () => h('ol', {}, ...others.map((s) => h('li', {}, brief(s.gloss))))) : null),
+      this.query.alone && inContext ? h('p', { class: 'status' }, 'Select the whole phrase to see what it means there.') : null,
     ];
   }
 

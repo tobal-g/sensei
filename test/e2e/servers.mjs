@@ -67,6 +67,41 @@ const NOTES = `<!doctype html><html lang="en"><meta charset="utf-8"><title>Notes
 <script>window.keys=[];document.addEventListener('keydown',e=>window.keys.push(e.key));</script></html>`;
 const HOSTILE = `<!doctype html><html><meta charset="utf-8"><style>*{color:red!important;font-size:40px!important;display:block!important;background:lime!important;transform:none} sensei-card{display:none!important}</style><p id="t">引っ越します</p></html>`;
 
+export const DOCS_TEXT = 'ジムに通ってみたい。';
+/** Works like Google Docs where it matters here: text on a canvas, its own selection, typing in a hidden frame, and text handed over on copy. */
+export const DOCS = `<!doctype html><html lang="en"><meta charset="utf-8"><title>Docs</title><style>body{margin:0}</style>
+<div style="height:75px">Toolbar</div>
+<div class="kix-appview-editor" style="height:700px;overflow:auto"><div class="kix-page-paginated"><canvas class="kix-canvas-tile-content" width="816" height="1056" style="margin-left:142px"></canvas></div></div>
+<iframe class="docs-texteventtarget-iframe" src="about:blank" style="position:absolute;top:-10000px"></iframe>
+<script>
+  const words = '${DOCS_TEXT}', left = 97, size = 14.67, line = 106;
+  const canvas = document.querySelector('canvas'), pen = canvas.getContext('2d');
+  const keyboard = document.querySelector('iframe').contentDocument;
+  keyboard.body.innerHTML = '<div contenteditable="true"></div>';
+  window.keys = [];
+  keyboard.addEventListener('keydown', (e) => window.keys.push(e.key));
+  let from = 0, to = 0, down = false;
+  const draw = () => { pen.fillStyle = '#fff'; pen.fillRect(0, 0, 816, 1056); pen.fillStyle = '#a8c7fa'; pen.fillRect(left + Math.min(from, to) * size, line - 10, Math.abs(to - from) * size, 20); pen.fillStyle = '#000'; pen.font = size + 'px sans-serif'; [...words].forEach((c, n) => pen.fillText(c, left + n * size, line + 5)); };
+  const at = (e, round) => { const box = canvas.getBoundingClientRect(); return Math.abs(e.clientY - box.top - line) > 20 ? words.length : Math.max(0, Math.min(words.length, round((e.clientX - box.left - left) / size))); };
+  document.addEventListener('mousedown', (e) => {
+    if (!e.target.closest('.kix-appview-editor')) return;
+    e.preventDefault(); keyboard.body.firstChild.focus(); down = true;
+    from = to = at(e, Math.round);
+    if (e.detail === 2) { from = at(e, Math.floor); to = from + 1; down = false; }
+    draw();
+  });
+  document.addEventListener('mousemove', (e) => { if (down) { to = at(e, Math.round); draw(); } });
+  document.addEventListener('mouseup', () => { down = false; });
+  keyboard.addEventListener('copy', (e) => {
+    const text = words.slice(Math.min(from, to), Math.max(from, to));
+    if (!text) return;
+    e.preventDefault();
+    e.clipboardData.setData('text/plain', '* ' + text);
+    e.clipboardData.setData('text/html', '<meta charset="utf-8"><b id="docs-internal-guid-1"><ul><li><p><span>' + text + '</span></p></li></ul></b>');
+  });
+  draw();
+</script></html>`;
+
 export async function site() {
   const pdf = { data: null };
   const pages = { '/notes': NOTES, '/hostile': HOSTILE, '/chinese': '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><p id="t">我们明年搬家</p></html>', '/frame': '<!doctype html><meta charset="utf-8"><iframe src="/notes" width="900" height="700"></iframe>' };

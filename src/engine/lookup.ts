@@ -36,7 +36,8 @@ export class Engine {
     if (!query.whole && [...text].length === 1 && KANJI.test(text)) {
       const info = this.dictionary.kanji(text);
       const aWordHere = token?.surface_form === text && this.dictionary.find(text).some((e) => e.f < 99);
-      if (info && !aWordHere) return { kind: 'kanji', text, kanji: info };
+      // Without the sentence it could be part of a longer word, and the kanji card is right either way.
+      if (info && (query.alone || !aWordHere)) return { kind: 'kanji', text, kanji: info };
     } else {
       text = this.wholeWord(text, start, tokens);
     }

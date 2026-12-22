@@ -1,13 +1,15 @@
 // Drives the built extension in Chromium with real mouse selections. Pass --shots <folder> to save pictures of each state.
+// Pass --google-docs to run only the Google Docs checks, on a public sample document on the real site.
 import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fakeAnthropic, site } from './servers.mjs';
+import { DOCS, DOCS_TEXT, fakeAnthropic, site } from './servers.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
+const realDocs = process.argv.includes('--google-docs');
 const shots = process.argv.includes('--shots') ? process.argv[process.argv.indexOf('--shots') + 1] : null;
 if (shots) mkdirSync(shots, { recursive: true });
 // A stuck browser should fail the run, not hang it.
@@ -15,7 +17,7 @@ setTimeout(() => { console.log('FAIL  the whole run took more than 70 seconds');
 
 const api = await fakeAnthropic();
 const web = await site();
-const extension = path.resolve('dist-test/extension');
+const extension = path.resolve(realDocs ? 'dist-test/extension-docs' : 'dist-test/extension');
 execFileSync(process.execPath, ['scripts/build.mjs'], { env: { ...process.env, SENSEI_OUT: extension, SENSEI_API_BASE: api.url }, stdio: 'inherit' });
 // The card is closed to web pages. Open it here so the test can look inside.
 for (const name of ['content.js', 'options.js', 'reader.js']) {
@@ -41,7 +43,7 @@ async function group(name, { saveKey }, run) {
   const profile = mkdtempSync(path.join(tmpdir(), 'sensei-'));
   const context = await chromium.launchPersistentContext(profile, {
     channel: 'chromium', viewport: { width: 1100, height: 820 }, deviceScaleFactor: shots ? 2 : 1,
-    args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`, '--no-proxy-server'],
+    args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`, ...(realDocs ? [] : ['--no-proxy-server'])],
   });
   context.setDefaultTimeout(5000);
   context.on('page', (p) => p.on('pageerror', (e) => problems.push(`${p.url()}: ${e.message}`)));
@@ -103,7 +105,93 @@ async function select(page, selector, words) {
   await page.mouse.up();
 }
 
-await Promise.all([
+/** Google Docs, or the stand-in for it. The real page is served with its two words of English replaced by Japanese. */
+async function docsChecks({ context, page, account, check }) {
+  await page.route('https://docs.google.com/document/d/*/edit*', async (route) => {
+    if (!realDocs) return route.fulfill({ contentType: 'text/html', body: DOCS });
+    const response = await route.fetch();
+    return route.fulfill({ response, body: (await response.text()).replaceAll('Sample doc', DOCS_TEXT) });
+  });
+  // The sample document from Google's own guide to the Docs API.
+  await page.goto('https://docs.google.com/document/d/195j9eDD3ccgjQRttHhJPymLJUCOUjs-jmwTrekvdjFE/edit', { waitUntil: 'domcontentloaded', timeout: 20000 });
+  await page.locator('.kix-canvas-tile-content').first().waitFor({ timeout: 20000 });
+  if (realDocs) await page.waitForTimeout(3000);
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'https://docs.google.com' });
+  const canvas = await page.locator('.kix-canvas-tile-content').first().boundingBox();
+  const y = canvas.y + 106;
+  const x = (index) => canvas.x + 97 + index * 14.67;
+  /** An empty part of the page, to the right of any card. */
+  const away = () => page.mouse.click(x(40), y + 300);
+  const drag = async (words) => {
+    await away();
+    const start = DOCS_TEXT.indexOf(words);
+    await page.mouse.move(x(start) + 1, y);
+    await page.mouse.down();
+    await page.mouse.move(x(start + words.length) - 1, y, { steps: 4 });
+    await page.mouse.up();
+  };
+  const typing = () => page.evaluate(() => document.activeElement.className.includes('docs-texteventtarget-iframe'));
+
+  await check('Google Docs: a phrase', async () => {
+    await page.evaluate(() => navigator.clipboard.writeText('mine'));
+    await drag('ジムに通ってみたい');
+    await card(page).getByText('How it\'s built').waitFor({ timeout: 15000 });
+    const shown = await text(page);
+    for (const part of ['ジムに', 'gym (to, at, in)', '通ってみたい', 'てみる: try doing']) assert.ok(shown.includes(part), `missing "${part}" in:\n${shown}`);
+    assert.ok((await card(page).boundingBox()).y > y + 8, 'the card must not cover the selection');
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'mine', 'the clipboard must stay as it was');
+    await finished(page);
+    await snap(page, realDocs ? '9-docs-real' : '9-docs');
+  });
+
+  await check('Google Docs: a word without its sentence', async () => {
+    await drag('通って');
+    await card(page).getByText('Likely meaning:').waitFor();
+    await card(page).getByText('Select the whole phrase').waitFor();
+    const { content } = account.requests.at(-1).body.messages[0];
+    assert.match(content, /<selected>通って<\/selected>\nThe sentence around it is not known/);
+    assert.doesNotMatch(content, /<sentence>/);
+  });
+
+  await check('Google Docs: clicking away and Escape close the card', async () => {
+    await away();
+    await card(page).waitFor({ state: 'detached' });
+    await drag('ジム');
+    await card(page).getByText('gymnasium').first().waitFor();
+    assert.ok(await typing(), 'the document keeps the keyboard');
+    await page.keyboard.press('Escape');
+    await card(page).waitFor({ state: 'detached' });
+  });
+
+  await check('Google Docs: a double-click shows a kanji, and nothing for part of an ending', async () => {
+    await page.mouse.dblclick(x(3.5), y);
+    await card(page).getByText('In compounds:').waitFor();
+    await page.mouse.dblclick(x(4.5), y);
+    await card(page).waitFor({ state: 'detached' });
+    await page.waitForTimeout(150);
+    assert.equal(await card(page).count(), 0);
+  });
+
+  await check('Google Docs: chat keeps its typing, then gives the keyboard back', async () => {
+    await drag('通って');
+    await card(page).getByText(/the chat|Chat about/).click();
+    const input = card(page).getByLabel('Follow-up question');
+    await input.click();
+    await page.keyboard.type('Why?');
+    assert.equal(await input.inputValue(), 'Why?');
+    await page.keyboard.press('Enter');
+    await card(page).getByText('already means you go').waitFor();
+    if (!realDocs) assert.deepEqual(await page.evaluate(() => window.keys), ['Escape']);
+    await page.keyboard.press('Escape');
+    await card(page).waitFor({ state: 'detached' });
+    assert.ok(await typing(), 'typing goes to the document again');
+  });
+}
+
+if (realDocs) await group('docs', { saveKey: true }, docsChecks);
+else await Promise.all([
+group('docs', { saveKey: true }, docsChecks),
+
 group('cards', { saveKey: false }, async ({ context, page, home, key, account, check }) => {
   await check('the first lookup works while the dictionary is still loading', async () => {
     await select(page, '#s1', '引っ越して');
@@ -385,7 +473,7 @@ group('pages', { saveKey: true }, async ({ context, page, home, account, setSett
 ]);
 
 // On its own, so the other browsers do not slow it down.
-await group('speed', { saveKey: false }, async ({ page, check, note }) => {
+if (!realDocs) await group('speed', { saveKey: false }, async ({ page, check, note }) => {
   await check('fast: from releasing the mouse to a card on screen', async () => {
     await page.bringToFront();
     // The first lookup also waits for the dictionary to load, which happens once per browser start.

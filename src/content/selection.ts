@@ -11,13 +11,12 @@ const HARD_BREAK = '\u0001';
 export function readSelection(selection: Selection): { query: Query; rect: DOMRect } | null {
   if (selection.isCollapsed || !selection.rangeCount) return null;
   const range = selection.getRangeAt(0);
-    const { before, inside, after } = textAround(range);
+  const { before, inside, after } = textAround(range);
   const text = squeeze(inside);
   if (!text || text.length > MAX_SELECTION || !JAPANESE.test(text)) return null;
   const left = squeeze(before);
   const right = squeeze(after);
-  // Chinese is all kanji. On a page that says it is Chinese, only kana shows that the text is Japanese.
-  if (/^zh/i.test(document.documentElement.lang) && !KANA.test(left + text + right)) return null;
+  if (isChinese(left + text + right)) return null;
 
   let start = left.length;
   while (start > 0 && !SENTENCE_END.test(left[start - 1])) start--;
@@ -30,6 +29,16 @@ export function readSelection(selection: Selection): { query: Query; rect: DOMRe
   const rects = range.getClientRects();
   return { query: { text: clean, sentence, offset: lead.length }, rect: rects.length ? rects[rects.length - 1] : range.getBoundingClientRect() };
 }
+
+/** Reads text that comes without its surroundings. */
+export function readAlone(raw: string): Query | null {
+  const text = squeeze(raw).trim();
+  if (!text || text.length > MAX_SELECTION || !JAPANESE.test(text) || isChinese(text)) return null;
+  return { text, sentence: text, offset: 0, alone: true };
+}
+
+/** Chinese is all kanji. On a page that says it is Chinese, only kana shows that the text is Japanese. */
+const isChinese = (text: string) => /^zh/i.test(document.documentElement.lang) && !KANA.test(text);
 
 /** PDFs often store 行 as the look-alike radical U+2F8F, which no dictionary knows. */
 const RADICAL = /[\u2E80-\u2FDF]/g;

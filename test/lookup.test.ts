@@ -84,6 +84,10 @@ test('a single kanji, unless it is the word there', () => {
   assert.equal(look('通', 'ジムに通って')?.kind, 'kanji');
 });
 
+test('a single kanji without its sentence always gets the kanji card', () => {
+  assert.equal(engine.lookup({ text: '春', sentence: '春', offset: 0, alone: true })?.kind, 'kanji');
+});
+
 test('a double-click finds the whole word', () => {
   assert.equal(word('通', 'ジムに通ってみたいです', true).text, '通って');
   assert.equal(word('って', 'ジムに行ってみたいです', true).text, '行って');
