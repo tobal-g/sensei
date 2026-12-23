@@ -7,7 +7,7 @@ import path from 'node:path';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 process.chdir(root);
-const out = process.env.SENSEI_OUT ?? 'dist';
+const out = process.env.SHISHO_OUT ?? 'dist';
 
 if (!['dict.bin', 'kanji.json', 'scan/find.onnx', 'scan/read.onnx', 'scan/letters.json'].every((file) => existsSync(`data/${file}`))) execFileSync(process.execPath, ['scripts/build-data.mjs'], { stdio: 'inherit' });
 
@@ -25,7 +25,7 @@ const shared = {
   bundle: true, minify: true, target: 'chrome120', legalComments: 'none', logLevel: 'warning', outdir: out,
   loader: { '.css': 'text' }, plugins: [kuromojiInBrowser],
   // Only the tests set this, to talk to a stand-in for Anthropic.
-  define: { __API_BASE__: JSON.stringify(process.env.SENSEI_API_BASE ?? '') },
+  define: { __API_BASE__: JSON.stringify(process.env.SHISHO_API_BASE ?? '') },
 };
 await Promise.all([
   build({ ...shared, format: 'iife', entryPoints: { content: 'src/content/index.ts' } }),

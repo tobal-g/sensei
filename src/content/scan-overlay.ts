@@ -12,7 +12,7 @@ const STEADY = 4;
 
 /** Draws what was read over the page and lets it be selected. Everything else on the page can still be clicked. */
 export class ScanOverlay {
-  readonly host = document.createElement('sensei-scan');
+  readonly host = document.createElement('shisho-scan');
   private readonly marks = h('div', {});
   private readonly note = h('div', { class: 'note gone' });
   private waiting: HTMLElement[] = [];

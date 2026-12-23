@@ -1,6 +1,6 @@
 {
-  "name": "sensei",
-  "version": "1.6.0",
+  "name": "japanese-shisho",
+  "version": "1.7.0",
   "private": true,
   "license": "MIT",
   "description": "Select Japanese text in Chrome and get an explanation card: dictionary first, an AI of your choice when the dictionary is not enough.",

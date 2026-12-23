@@ -18,7 +18,7 @@ export class Dictionary {
 
   constructor(buffer: ArrayBuffer, private readonly kanjiTable: RawKanji) {
     const [magic, entries, keys] = new Uint32Array(buffer, 0, 3);
-    if (magic !== MAGIC) throw new Error('dict.bin is not a Sensei dictionary');
+    if (magic !== MAGIC) throw new Error('dict.bin is not a Shisho dictionary');
     let at = 12;
     const table = (length: number) => {
       const view = new Uint32Array(buffer, at, length);

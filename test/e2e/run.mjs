@@ -27,7 +27,7 @@ setTimeout(() => { console.log('FAIL  the whole run took more than 70 seconds');
 const api = await fakeServices(WORDS);
 const web = await site();
 const extension = path.resolve(`dist-test/extension${realDocs ? '-docs' : pictures ? '-pictures' : ''}`);
-execFileSync(process.execPath, ['scripts/build.mjs'], { env: { ...process.env, SENSEI_OUT: extension, SENSEI_API_BASE: api.url }, stdio: 'inherit' });
+execFileSync(process.execPath, ['scripts/build.mjs'], { env: { ...process.env, SHISHO_OUT: extension, SHISHO_API_BASE: api.url }, stdio: 'inherit' });
 // The card is closed to web pages. Open it here so the test can look inside.
 for (const name of ['content.js', 'options.js', 'reader.js']) {
   const file = path.join(extension, name);
@@ -37,10 +37,10 @@ for (const name of ['content.js', 'options.js', 'reader.js']) {
 }
 
 let failed = 0;
-const card = (page) => page.locator('sensei-card .card');
+const card = (page) => page.locator('shisho-card .card');
 const text = (page) => card(page).innerText();
 const snap = async (page, name) => { if (shots) await page.screenshot({ path: path.join(shots, `${name}.png`) }); };
-const finished = (page) => page.waitForFunction(() => { const c = document.querySelector('sensei-card')?.shadowRoot.querySelector('.card'); return c && !c.querySelector('.working'); });
+const finished = (page) => page.waitForFunction(() => { const c = document.querySelector('shisho-card')?.shadowRoot.querySelector('.card'); return c && !c.querySelector('.working'); });
 
 /** Runs one group of tests in its own browser, with its own Anthropic account. */
 async function group(name, { saveKey, others = [] }, run) {
@@ -50,7 +50,7 @@ async function group(name, { saveKey, others = [] }, run) {
   const problems = [];
   const key = `sk-ant-${name}`;
   const account = api.account(key);
-  const profile = mkdtempSync(path.join(tmpdir(), 'sensei-'));
+  const profile = mkdtempSync(path.join(tmpdir(), 'shisho-'));
   const context = await chromium.launchPersistentContext(profile, {
     channel: 'chromium', viewport: { width: 1100, height: 820 }, deviceScaleFactor: shots ? 2 : 1,
     args: [`--disable-extensions-except=${[extension, ...others]}`, `--load-extension=${[extension, ...others]}`, ...(realDocs ? [] : ['--no-proxy-server'])],
@@ -240,7 +240,7 @@ group('cards', { saveKey: false }, async ({ context, page, home, key, account, c
     await options.getByText('Your Anthropic key was not accepted.').waitFor();
     await options.fill('#key', key);
     await options.click('text=Save key');
-    await options.getByText('Ready. Sensei uses Claude now.').waitFor();
+    await options.getByText('Ready. Shisho uses Claude now.').waitFor();
     await snap(options, '8-settings');
     await options.close();
     account.requests.length = 0;
@@ -342,13 +342,13 @@ group('chat', { saveKey: true }, async ({ page, account, check }) => {
     assert.deepEqual(await page.evaluate(() => window.keys), []);
     await input.fill('And ジムに行く?');
     await card(page).getByText('Send').click();
-    await page.waitForFunction(() => document.querySelector('sensei-card').shadowRoot.querySelectorAll('.turn.assistant').length === 2);
+    await page.waitForFunction(() => document.querySelector('shisho-card').shadowRoot.querySelectorAll('.turn.assistant').length === 2);
     await finished(page);
     const { body } = account.requests.at(-1);
     assert.deepEqual(body.messages.map((m) => m.role), ['user', 'assistant', 'user']);
     assert.match(body.system, /Meaning here: to go somewhere regularly/);
     const hidden = await page.evaluate(() => {
-      const root = document.querySelector('sensei-card').shadowRoot;
+      const root = document.querySelector('shisho-card').shadowRoot;
       const frame = root.querySelector('.card').getBoundingClientRect();
       const answer = [...root.querySelectorAll('.turn')].at(-1).getBoundingClientRect();
       const ask = root.querySelector('.ask').getBoundingClientRect();
@@ -398,7 +398,7 @@ group('chat', { saveKey: true }, async ({ page, account, check }) => {
     const before = account.requests.length;
     await select(page, '#s2', '通って');
     await card(page).getByLabel('Follow-up question').fill('まいにち');
-    await page.evaluate(() => document.querySelector('sensei-card').shadowRoot.querySelector('textarea').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, composed: true, cancelable: true })));
+    await page.evaluate(() => document.querySelector('shisho-card').shadowRoot.querySelector('textarea').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, composed: true, cancelable: true })));
     await page.waitForTimeout(200);
     assert.equal(account.requests.length, before);
     await page.keyboard.press('Escape');
@@ -576,7 +576,7 @@ if (!realDocs && !pictures) await group('speed', { saveKey: false }, async ({ pa
       window.times = [];
       let released = 0;
       document.addEventListener('pointerup', () => { released = performance.now(); }, true);
-      new MutationObserver((changes) => { for (const c of changes) for (const n of c.addedNodes) if (n.nodeName === 'SENSEI-CARD') window.times.push(performance.now() - released); }).observe(document.documentElement, { childList: true });
+      new MutationObserver((changes) => { for (const c of changes) for (const n of c.addedNodes) if (n.nodeName === 'SHISHO-CARD') window.times.push(performance.now() - released); }).observe(document.documentElement, { childList: true });
     });
     for (const [selector, words] of [['#s1', '引っ越して'], ['#s2', '通って'], ['#s1', '来年'], ['#s3', '友達'], ['#s1', '新しい'], ['#s3', '一緒に'], ['#s1', '来年、友達と引っ越して、新しいカフェをしてみたいです'], ['#s3', 'クラス']]) {
       await select(page, selector, words);

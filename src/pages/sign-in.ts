@@ -41,9 +41,9 @@ export async function signIn({ page, callback, path, returnTo = 'redirect_uri', 
   await finish(answer, redirect, verifier);
 }
 
-/** Gives Sensei a key of its own. The suggested limit in dollars can be changed on OpenRouter's page. */
+/** Gives Shisho a key of its own. The suggested limit in dollars can be changed on OpenRouter's page. */
 export const routerSignIn = (save: (key: string) => Promise<void>): SignIn => ({
-  page: at('https://openrouter.ai/auth'), callback: 'http://localhost', path: '/callback', returnTo: 'callback_url', ask: { key_label: 'Sensei', limit: '5' },
+  page: at('https://openrouter.ai/auth'), callback: 'http://localhost', path: '/callback', returnTo: 'callback_url', ask: { key_label: 'Japanese Shisho', limit: '5' },
   async finish(answer, _, verifier) {
     const reply = await fetch(at('https://openrouter.ai/api/v1/auth/keys'), {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: answer.get('code'), code_verifier: verifier, code_challenge_method: 'S256' }),

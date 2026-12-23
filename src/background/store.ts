@@ -8,6 +8,7 @@ type StoreName = 'answers' | 'chats';
 let opening: Promise<IDBDatabase> | undefined;
 function open(): Promise<IDBDatabase> {
   return (opening ??= new Promise((resolve, reject) => {
+    // The name from before version 1.7. With another one, everything that was saved would be gone.
     const request = indexedDB.open('sensei', 1);
     request.onupgradeneeded = () => { request.result.createObjectStore('answers'); request.result.createObjectStore('chats'); };
     request.onsuccess = () => resolve(request.result);

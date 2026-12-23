@@ -80,7 +80,7 @@ export async function typingChecks({ context, page, check, web, card, select, sn
     await tap();
     await card(page).waitFor({ state: 'detached' });
     assert.deepEqual(await asked(), []);
-    assert.equal(await page.evaluate(() => document.querySelector('sensei-scan')), null, 'pictures are not read while typing');
+    assert.equal(await page.evaluate(() => document.querySelector('shisho-scan')), null, 'pictures are not read while typing');
   });
 
   await check('the caret can be at the start, at the end, and after the space behind a sentence', async () => {
@@ -107,7 +107,7 @@ export async function typingChecks({ context, page, check, web, card, select, sn
     assert.deepEqual(await asked(), [own('先週の土曜日に、映画を見ました。')]);
     await caret('#editor', '行く');
     await tap();
-    await page.waitForFunction(() => document.querySelector('sensei-card'));
+    await page.waitForFunction(() => document.querySelector('shisho-card'));
     await page.waitForTimeout(100);
     assert.deepEqual(await asked(), [own('行くます。')]);
   });
@@ -140,7 +140,7 @@ export async function typingChecks({ context, page, check, web, card, select, sn
     await caret('#area', '珈琲');
     await page.keyboard.press('Alt', { delay: 450 });
     await nothing('holding');
-    assert.equal(await page.evaluate(() => document.querySelector('sensei-scan')), null);
+    assert.equal(await page.evaluate(() => document.querySelector('shisho-scan')), null);
     const session = await context.newCDPSession(page);
     await session.send('Input.imeSetComposition', { text: 'おいしい', selectionStart: 4, selectionEnd: 4 });
     await tap();
@@ -477,8 +477,8 @@ async function docsTaps({ page, check, card, tap, asked }) {
     own.textContent = 'これは文書の文ではない。';
     own.focus();
   });
-  const inFrame = () => page.evaluate(() => document.querySelector('iframe').contentDocument.documentElement.querySelectorAll('sensei-card, sensei-note, sensei-scan').length);
-  const notes = () => page.evaluate(() => [...document.querySelectorAll('sensei-note')].map((n) => n.shadowRoot.querySelector('.card').textContent));
+  const inFrame = () => page.evaluate(() => document.querySelector('iframe').contentDocument.documentElement.querySelectorAll('shisho-card, shisho-note, shisho-scan').length);
+  const notes = () => page.evaluate(() => [...document.querySelectorAll('shisho-note')].map((n) => n.shadowRoot.querySelector('.card').textContent));
 
   await check('Google Docs: the key is heard once, also before the first click', async () => {
     await asked();
@@ -527,18 +527,18 @@ async function docsTaps({ page, check, card, tap, asked }) {
   await check('Google Docs: a note says what to do when it does not hand over the text', async () => {
     await page.evaluate(() => { window.ignoreKeys = true; window.added = []; });
     await tap();
-    await page.waitForFunction(() => document.querySelector('sensei-note'));
+    await page.waitForFunction(() => document.querySelector('shisho-note'));
     assert.deepEqual(await notes(), ['Select the sentence to check it here.']);
-    assert.deepEqual(await page.evaluate(() => window.added), ['SENSEI-NOTE']);
+    assert.deepEqual(await page.evaluate(() => window.added), ['SHISHO-NOTE']);
     assert.equal(await inFrame(), 0);
     await page.keyboard.press('a');
     assert.deepEqual(await notes(), [], 'gone at the next key');
     await tap();
-    await page.waitForFunction(() => document.querySelector('sensei-note'));
+    await page.waitForFunction(() => document.querySelector('shisho-note'));
     await page.mouse.click(600, 600);
     assert.deepEqual(await notes(), [], 'gone at the next click');
     await tap();
-    await page.waitForFunction(() => document.querySelector('sensei-note'));
+    await page.waitForFunction(() => document.querySelector('shisho-note'));
     await page.waitForTimeout(4100);
     assert.deepEqual(await notes(), [], 'gone after a while');
     assert.deepEqual(await asked(), []);

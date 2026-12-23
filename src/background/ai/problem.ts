@@ -18,10 +18,10 @@ export function refused(ai: Connection, status: number, body: unknown): AiProble
   const say = (message: string, fix?: Fix) => new AiProblem(message, fix, status || Number(code) || 0, detail);
   const { id, company, model } = ai;
 
-  if (code === 'subscription_sharing_usage_limit_exceeded') return say('You have reached a limit of your ChatGPT plan, or the one set for Sensei.', 'usage');
+  if (code === 'subscription_sharing_usage_limit_exceeded') return say('You have reached a limit of your ChatGPT plan, or the one set for Shisho.', 'usage');
   if (code === 'subscription_sharing_user_not_eligible') return say('OpenAI does not allow this account to be used in other apps. It works with ChatGPT Plus and Pro.', 'settings');
   if (id === 'chatgpt' && status === 503) return say('Your ChatGPT plan cannot be used right now. Try again in a moment.');
-  if (id === 'own' && status === 403 && !ai.key) return say('The server does not let Sensei in. The settings show how to allow it in Ollama.', 'settings');
+  if (id === 'own' && status === 403 && !ai.key) return say('The server does not let Shisho in. The settings show how to allow it in Ollama.', 'settings');
   if (status === 401 || /valid api key|api key not valid/i.test(detail)) {
     if (id === 'chatgpt') return say('ChatGPT did not accept the sign-in. Sign in again.', 'settings');
     if (id === 'own') return say(ai.key ? 'The server did not accept this key.' : 'The server asks for a key.', 'settings');

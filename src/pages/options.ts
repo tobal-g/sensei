@@ -21,7 +21,7 @@ async function drawSites() {
     });
     item.append(site, on);
     return item;
-  }) : ['None. Sensei works everywhere.']));
+  }) : ['None. Shisho works everywhere.']));
 }
 
 async function drawSaved() {

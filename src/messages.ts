@@ -4,7 +4,7 @@ import type { Box, ChatTurn, Explanation, Query, ScannedText } from './types';
 export type Request =
   | { to: 'background'; type: 'warm' }
   | { to: 'background'; type: 'lookup'; query: Query }
-  /** Whether Sensei is turned off for this site. */
+  /** Whether Shisho is turned off for this site. */
   | { to: 'background'; type: 'is-off' }
   | { to: 'background'; type: 'spell'; sentence: string }
   /** From a frame inside the page. The page itself does the reading. */
@@ -43,7 +43,7 @@ export type PortReply =
   | { type: 'chat'; text: string; done: boolean }
   | { type: 'error'; message: string; fix?: Fix };
 
-/** Where a problem can be solved: in Sensei's settings, or where ChatGPT shows how much of the plan is used. */
+/** Where a problem can be solved: in Shisho's settings, or where ChatGPT shows how much of the plan is used. */
 export type Fix = 'settings' | 'usage';
 export const USAGE_PAGE = 'https://chatgpt.com/settings/usage';
 

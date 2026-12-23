@@ -1,6 +1,8 @@
-# Sensei
+# Japanese Shisho
 
 A Chrome extension for learning Japanese. Select a kanji or a word, also in manga and other pictures, and a card explains it. Select a sentence and you get its translation. Write Japanese yourself, and your mistakes are marked and explained. It works with the AI you already use, or with none.
+
+A shisho (師匠, ししょう) is a master who teaches you. Without the long vowel it is a librarian (司書, ししょ), and this one always has the dictionary at hand.
 
 ## How it works
 
@@ -14,9 +16,9 @@ A Chrome extension for learning Japanese. Select a kanji or a word, also in mang
 
 ## Install
 
-Sensei is made for Chrome on a Mac. The automatic tests run on Linux, and nobody has tried it on Windows yet. There, Alt takes the place of Option.
+Shisho is made for Chrome on a Mac. The automatic tests run on Linux, and nobody has tried it on Windows yet. There, Alt takes the place of Option.
 
-You need [Node.js](https://nodejs.org) 22 or newer. If you were given a ready-made `sensei` folder, skip to step 3.
+You need [Node.js](https://nodejs.org) 22 or newer. If you have a ready-made folder, skip to step 3.
 
 1. In this folder, run:
 
@@ -43,8 +45,8 @@ To update, replace the files in the same folder and press the reload arrow on `c
 
 | Choice | What you need | Good to know |
 | --- | --- | --- |
-| Claude | [API key](https://platform.claude.com/settings/keys) | Sensei was made and tested with Claude Haiku. Anthropic does not let other apps use a Claude subscription |
-| ChatGPT | A Plus or Pro plan | You sign in, and Sensei uses your plan. Sign in again after quitting Chrome |
+| Claude | [API key](https://platform.claude.com/settings/keys) | Shisho was made and tested with Claude Haiku. Anthropic does not let other apps use a Claude subscription |
+| ChatGPT | A Plus or Pro plan | You sign in, and Shisho uses your plan. Sign in again after quitting Chrome |
 | OpenAI | [API key](https://platform.openai.com/api-keys) | Paid separately from ChatGPT |
 | Google Gemini | [API key](https://aistudio.google.com/apikey) | Has a free tier, where Google may use what you send to improve its products |
 | OpenRouter | Sign in, or an [API key](https://openrouter.ai/settings/keys) | Hundreds of models from many makers, some of them free |
@@ -52,7 +54,7 @@ To update, replace the files in the same folder and press the reload arrow on `c
 
 Each service starts with a small, quick model, and you can choose another one. Small models on your own computer make more mistakes in Japanese.
 
-Ollama has to allow Sensei first. The settings show the command.
+Ollama has to allow Shisho first. The settings show the command.
 
 ## Use
 
@@ -69,18 +71,18 @@ Ollama has to allow Sensei first. The settings show the command.
 | Keep reading pictures | Tap Option once. New pages are read as you turn them. Tap it again, or press Escape, to stop. The toolbar button can start it too |
 | Look up something you heard or see elsewhere | Click the toolbar button and type or paste it |
 | Read a PDF | With the PDF open in Chrome, click the toolbar button, then the button that opens it in the reader. You can also drop a file on the reader |
-| Read files on your Mac | On `chrome://extensions`, open Sensei's **Details** and turn on **Allow access to file URLs** |
+| Read files on your Mac | On `chrome://extensions`, open Shisho's **Details** and turn on **Allow access to file URLs** |
 | Turn it off for a site | Click the toolbar button on that site |
 
 ## Privacy
 
 - Dictionary lookups never leave your computer.
-- When the AI is needed, the selected text and its sentence go to the service you chose, and to no other. There is no server of Sensei in between. When you tap Option while typing, that is the sentence the cursor is in. Any chat about that card is sent too. Nothing else about the page is sent, such as its address.
+- When the AI is needed, the selected text and its sentence go to the service you chose, and to no other. There is no server of Shisho in between. When you tap Option while typing, that is the sentence the cursor is in. Any chat about that card is sent too. Nothing else about the page is sent, such as its address.
 - Pictures never leave your computer. A picture of the visible page is taken only while you read pictures, and is kept in memory only.
 - Text printed only in kana, as in children's books, is hard to split into words. When you point at such a sentence in a picture, the AI gets that sentence to work out its words and their normal spelling.
 - Text over 100 characters is sent only when you press the button on the card, or tap Option on it while typing. Automatic requests can be turned off in the settings.
 - API keys are stored unencrypted in your Chrome profile. Web pages cannot read them. Use a separate key with a low spending limit.
-- The sign-in to ChatGPT is kept in memory only, so it ends when Chrome quits. OpenRouter's sign-in makes a key for Sensei, which is stored like any other.
+- The sign-in to ChatGPT is kept in memory only, so it ends when Chrome quits. OpenRouter's sign-in makes a key for Shisho, which is stored like any other.
 - Saved answers and chats stay in your Chrome profile and can be deleted in the settings.
 
 ## Limits
@@ -125,4 +127,4 @@ Text in pictures is found with PP-OCRv6 from [PaddleOCR](https://github.com/Padd
 
 ## Licence
 
-Sensei's own code is under the [MIT licence](LICENSE). The dictionaries, models and libraries that the build adds keep their own licences. JMdict and KANJIDIC2 are under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+Shisho's own code is under the [MIT licence](LICENSE). The dictionaries, models and libraries that the build adds keep their own licences. JMdict and KANJIDIC2 are under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).

@@ -8,14 +8,14 @@ const ISSUER = 'https://auth.openai.com';
 const RESOURCE = 'https://api.openai.com/v1';
 const PLAN = 'chatgpt.tokens.use.direct';
 const TOKENS = '/api/accounts/oauth/token';
-/** Stands for "not registered yet". Every person's Sensei is registered with OpenAI at the first sign-in. */
+/** Stands for "not registered yet". Every person's Shisho is registered with OpenAI at the first sign-in. */
 const NEW_CLIENT = 'dynamic_agent_client';
 const EARLY = 120_000;
 const TOO_OLD = new Set(['invalid_grant', 'invalid_refresh_token', 'token_expired', 'refresh_token_expired', 'refresh_token_invalidated', 'refresh_token_reused']);
 
 /** OpenAI asks apps to keep these out of the browser's storage, so they are only in memory and are gone when Chrome quits. */
 interface Session { access: string; refresh: string; expires: number; client: string; id: string; email: string }
-/** Not secret. It is kept, so that signing in again does not register Sensei once more. */
+/** Not secret. It is kept, so that signing in again does not register Shisho once more. */
 interface Registration { host: string; client?: string; subject?: string; declined?: boolean }
 
 const readSession = async () => (await chrome.storage.session.get('chatgpt')).chatgpt as Session | undefined;
@@ -34,7 +34,7 @@ const askTokens = (body: Record<string, string>) => fetch(at(ISSUER + TOKENS), {
   .catch(() => { throw new AiProblem('Could not reach OpenAI. Check your connection.'); });
 interface Tokens { access_token: string; refresh_token: string; id_token?: string; expires_in: number; scope?: string }
 
-/** What the sign-in page needs to know, and what to do with its answer. `another` is for signing in with an account Sensei does not know. */
+/** What the sign-in page needs to know, and what to do with its answer. `another` is for signing in with an account Shisho does not know. */
 export async function planSignIn(another: boolean) {
   const saved = await readRegistration();
   const known = another ? { host: saved.host } as Registration : saved;
@@ -44,7 +44,7 @@ export async function planSignIn(another: boolean) {
   return {
     page: at(`${ISSUER}/api/accounts/authorize`), callback: 'http://127.0.0.1', path: '/auth/callback',
     ask: {
-      client_id: known.client ?? NEW_CLIENT, ...(!known.client && { agent_name_hint: 'Sensei' }), ext_agent_host_id: known.host,
+      client_id: known.client ?? NEW_CLIENT, ...(!known.client && { agent_name_hint: 'Japanese Shisho' }), ext_agent_host_id: known.host,
       response_type: 'code', scope: `openid profile email offline_access resource.invoke ${PLAN}`, resource: RESOURCE, nonce,
       ...(known.declined && { prompt: 'consent' }),
     },
@@ -59,7 +59,7 @@ export async function planSignIn(another: boolean) {
       if (known.subject && person.sub !== known.subject) throw new AiProblem('That is another ChatGPT account. To use it, click "Use another account".');
       const allowed = (tokens.scope ?? '').split(' ').includes(PLAN);
       await saveRegistration({ host: known.host, client, subject: person.sub, ...(!allowed && { declined: true }) });
-      if (!allowed) throw new AiProblem('Sensei was not allowed to use your ChatGPT plan. Sign in again and allow it, or use another service.');
+      if (!allowed) throw new AiProblem('Shisho was not allowed to use your ChatGPT plan. Sign in again and allow it, or use another service.');
       await saveSession({ access: tokens.access_token, refresh: tokens.refresh_token, expires: Date.now() + tokens.expires_in * 1000, client, id: tokens.id_token!, email: person.email ?? '' });
     },
   };
@@ -68,7 +68,7 @@ export async function planSignIn(another: boolean) {
 const fromBase64 = (text: string) => Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 const readPart = (part: string) => JSON.parse(new TextDecoder().decode(fromBase64(part)));
 
-/** Makes sure that OpenAI wrote this, for this Sensei and for this sign-in. */
+/** Makes sure that OpenAI wrote this, for this Shisho and for this sign-in. */
 async function readIdToken(token: string, client: string, nonce: string): Promise<{ sub: string; email?: string }> {
   try {
     const [head, body, signature] = token.split('.');

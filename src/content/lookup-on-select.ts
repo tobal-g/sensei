@@ -58,7 +58,7 @@ export function lookUpOnSelect() {
   const connected = () => Boolean(chrome.runtime?.id);
   const isOurs = (event: Event) => host !== undefined && event.composedPath().includes(host);
   /** Text in pictures has its own way of being selected. */
-  const isScanned = (event: Event) => event.target instanceof Element && event.target.localName === 'sensei-scan';
+  const isScanned = (event: Event) => event.target instanceof Element && event.target.localName === 'shisho-scan';
 
   /** `replaced` when another card takes its place at once. */
   function close(replaced = false) {
@@ -133,7 +133,7 @@ export function lookUpOnSelect() {
   function show(query: Query, reply: LookupReply, at: Spot) {
     spot = at;
     view = new CardView(query, reply, { settle: SETTLE, onClose: () => close(), printed: at.printed, replace: at.replace, asked: at.asked });
-    const layer = layerWith('sensei-card', view.element);
+    const layer = layerWith('shisho-card', view.element);
     host = layer.host;
     // Keys typed in the chat are not shortcuts for the page.
     for (const type of ['keydown', 'keyup', 'keypress'] as const) layer.shadow.addEventListener(type, (event) => {
@@ -151,7 +151,7 @@ export function lookUpOnSelect() {
     line.style.cssText = 'width: fit-content; margin: 0; padding: 8px 12px;';
     line.setAttribute('role', 'status');
     line.textContent = text;
-    note = layerWith('sensei-note', line).host;
+    note = layerWith('shisho-note', line).host;
     note.style.setProperty('pointer-events', 'none', 'important');
     put(note, line, { rect });
     noteTimer = window.setTimeout(dropNote, NOTE_TIME);

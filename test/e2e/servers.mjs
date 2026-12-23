@@ -78,7 +78,7 @@ const NOTES = `<!doctype html><html lang="en"><meta charset="utf-8"><title>Notes
 <p id="english">This paragraph has no Japanese in it.</p>
 <div contenteditable="true" id="edit">ここに書いてください。</div>
 <script>window.keys=[];document.addEventListener('keydown',e=>window.keys.push(e.key));</script></html>`;
-const HOSTILE = `<!doctype html><html><meta charset="utf-8"><style>*{color:red!important;font-size:40px!important;display:block!important;background:lime!important;transform:none} sensei-card{display:none!important}</style><p id="t">引っ越します</p></html>`;
+const HOSTILE = `<!doctype html><html><meta charset="utf-8"><style>*{color:red!important;font-size:40px!important;display:block!important;background:lime!important;transform:none} shisho-card{display:none!important}</style><p id="t">引っ越します</p></html>`;
 
 export const DOCS_TEXT = 'ジムに通ってみたい。';
 /**

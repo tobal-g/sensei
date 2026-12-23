@@ -87,7 +87,7 @@ export function otherServices({ accounts, account, reply }) {
       if (host === 'generativelanguage.googleapis.com') return json(res, 400, [{ error: { code: 400, message: 'Please pass a valid API key', status: 'INVALID_ARGUMENT' } }]);
       return json(res, 401, { error: { message: `Incorrect API key provided: ${key}.`, code: 'invalid_api_key' } });
     }
-    if (path.endsWith('/key')) return json(res, 200, { data: { label: 'Sensei' } });
+    if (path.endsWith('/key')) return json(res, 200, { data: { label: 'Shisho' } });
     if (path.endsWith('/models')) {
       if (known.plan) return json(res, 200, { models: [{ slug: 'gpt-6-sol', display_name: 'GPT-6 Sol', visibility: 'list' }, { slug: 'gpt-6-secret-mini', visibility: 'hide' }, { slug: 'gpt-6-luna', display_name: 'GPT-6 Luna', visibility: 'list' }] });
       if (host === 'generativelanguage.googleapis.com') return json(res, 200, { data: [{ id: 'models/gemini-3.5-flash-lite' }, { id: 'models/gemini-embedding-2' }] });
@@ -161,7 +161,7 @@ export async function keyChecks({ context, page, home, api, select, card, text, 
       assert.equal(await options.getByText('In use').locator('..').locator('b').innerText() === name, false, 'a wrong key is not used');
       await options.fill('#key', key);
       await options.click('text=Save key');
-      await options.getByText(`Ready. Sensei uses ${name} now.`).waitFor();
+      await options.getByText(`Ready. Shisho uses ${name} now.`).waitFor();
       await page.bringToFront();
       assert.ok((await word()).includes(MEANING), await text(page));
       const { path: asked, headers, body } = account.requests[0];
@@ -182,7 +182,7 @@ export async function keyChecks({ context, page, home, api, select, card, text, 
   await check('each service keeps its own key, and choosing one is a click', async () => {
     await options.bringToFront();
     await choose(options, 'openai');
-    await options.getByText('Sensei uses OpenAI now.').waitFor();
+    await options.getByText('Shisho uses OpenAI now.').waitFor();
     assert.equal(await options.locator('#key').getAttribute('placeholder'), 'Saved, ends in enai');
     await snap(options, '9-services');
     await fresh(options);
@@ -250,7 +250,7 @@ export async function signInChecks({ context, page, home, api, select, card, tex
   const client = () => options.evaluate(async () => (await chrome.storage.local.get('chatgptClient')).chatgptClient);
   const session = () => options.evaluate(async () => (await chrome.storage.session.get('chatgpt')).chatgpt);
 
-  for (const [next, message] of [['deny', 'The sign-in was declined.'], ['other state', 'The answer does not fit this sign-in.'], ['forged', 'The sign-in could not be verified.'], ['no plan', 'Sensei was not allowed to use your ChatGPT plan.']]) {
+  for (const [next, message] of [['deny', 'The sign-in was declined.'], ['other state', 'The answer does not fit this sign-in.'], ['forged', 'The sign-in could not be verified.'], ['no plan', 'Shisho was not allowed to use your ChatGPT plan.']]) {
     await check(`ChatGPT, ${next}: nobody is signed in`, async () => {
       signIns.next = next;
       if (next === 'deny') await choose(options, 'chatgpt');
@@ -282,7 +282,7 @@ export async function signInChecks({ context, page, home, api, select, card, tex
     assert.match(redirect_uri, /^http:\/\/127\.0\.0\.1:\d{5}\/auth\/callback$/);
     assert.match(ext_agent_host_id, /^urn:uuid:[0-9a-f-]{36}$/);
     assert.ok(state.length > 20 && nonce.length > 20 && code_challenge.length === 43);
-    assert.deepEqual(first, { client_id: 'dynamic_agent_client', agent_name_hint: 'Sensei', response_type: 'code', scope: 'openid profile email offline_access resource.invoke chatgpt.tokens.use.direct', resource: 'https://api.openai.com/v1', code_challenge_method: 'S256' });
+    assert.deepEqual(first, { client_id: 'dynamic_agent_client', agent_name_hint: 'Japanese Shisho', response_type: 'code', scope: 'openid profile email offline_access resource.invoke chatgpt.tokens.use.direct', resource: 'https://api.openai.com/v1', code_challenge_method: 'S256' });
     const last = signIns.asked.at(-1);
     assert.equal(last.ext_agent_host_id, ext_agent_host_id, 'one number for this computer');
     assert.equal(last.client_id, (await client()).client, 'registered once, then used again');
@@ -362,14 +362,14 @@ export async function signInChecks({ context, page, home, api, select, card, tex
     assert.notEqual((await client()).client, before);
   });
 
-  await check('OpenRouter: signing in makes a key for Sensei', async () => {
+  await check('OpenRouter: signing in makes a key for Shisho', async () => {
     await choose(options, 'openrouter');
     await enter('Sign in with OpenRouter');
-    await options.getByText('Ready. Sensei uses OpenRouter now.').waitFor();
+    await options.getByText('Ready. Shisho uses OpenRouter now.').waitFor();
     await snap(options, '9-openrouter');
     const { callback_url, state, code_challenge, ...ask } = signIns.asked.at(-1);
     assert.match(callback_url, /^http:\/\/localhost:\d{5}\/callback$/);
-    assert.deepEqual(ask, { key_label: 'Sensei', limit: '5', code_challenge_method: 'S256' });
+    assert.deepEqual(ask, { key_label: 'Japanese Shisho', limit: '5', code_challenge_method: 'S256' });
     await page.bringToFront();
     await select(page, '#s3', '料理のクラスに');
     await card(page).locator('.translation').waitFor();
@@ -391,15 +391,15 @@ export async function ownChecks({ context, page, home, api, select, card, text, 
     await options.getByText('needs an address with https').waitFor();
   });
 
-  await check('Ollama has to allow Sensei first, and the settings say how', async () => {
+  await check('Ollama has to allow Shisho first, and the settings say how', async () => {
     await options.fill('#address', `http://localhost:${port}`);
     await options.click('text=Connect');
-    await options.getByText('The server does not let Sensei in.').waitFor();
+    await options.getByText('The server does not let Shisho in.').waitFor();
     const command = await options.locator('#services code').innerText();
     assert.equal(command, `launchctl setenv OLLAMA_ORIGINS "${home.slice(0, -1)}"`);
     state.allowed = [command.match(/"(.*)"/)[1]];
     await options.click('text=Connect');
-    await options.getByText('Ready. Sensei uses qwen3:8b now.').waitFor();
+    await options.getByText('Ready. Shisho uses qwen3:8b now.').waitFor();
     await snap(options, '9-own');
   });
 

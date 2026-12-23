@@ -66,7 +66,7 @@ export function tapListener(counts: (event: KeyboardEvent) => boolean, tap: () =
 /** Whether an event is about a field to type in, or the card. */
 export function isTyping(event: Event): boolean {
   const target = event.composedPath()[0];
-  return target instanceof HTMLElement && (target.isContentEditable || target.matches('textarea, select, sensei-card, input:not([type=button], [type=checkbox], [type=radio], [type=range], [type=submit])'));
+  return target instanceof HTMLElement && (target.isContentEditable || target.matches('textarea, select, shisho-card, input:not([type=button], [type=checkbox], [type=radio], [type=range], [type=submit])'));
 }
 
 /** Reports when the page may look different. Returns a function that stops it. */

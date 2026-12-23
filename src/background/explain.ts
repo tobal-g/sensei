@@ -1,4 +1,4 @@
-// What Sensei asks the AI for.
+// What Shisho asks the AI for.
 import type { Card, ChatTurn, Explanation, Query } from '../types';
 import type { Connection } from '../providers';
 import { readSpelling, type Piece } from '../spelling';

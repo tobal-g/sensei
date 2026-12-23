@@ -34,7 +34,7 @@ export async function pictureChecks({ context, page, home, account, setSettings,
   await page.setViewportSize({ width: 1100, height: 820 });
   await page.goto(`${web.url}/viewer`);
 
-  const marks = (on = page) => on.evaluate(() => [...(document.querySelector('sensei-scan')?.shadowRoot.querySelectorAll('.mark') ?? [])].map((m) => m.dataset.text));
+  const marks = (on = page) => on.evaluate(() => [...(document.querySelector('shisho-scan')?.shadowRoot.querySelectorAll('.mark') ?? [])].map((m) => m.dataset.text));
   const reads = async (expected, on = page) => {
     let seen = [];
     for (const end = Date.now() + 15_000; Date.now() < end; await on.waitForTimeout(40)) {
@@ -43,8 +43,8 @@ export async function pictureChecks({ context, page, home, account, setSettings,
     }
     assert.deepEqual(seen, expected);
   };
-  const isOn = (on = page) => on.evaluate(() => document.querySelector('sensei-scan') !== null);
-  const mark = (words, on = page) => on.locator('sensei-scan .mark').filter({ has: on.locator('.line') }).and(on.locator(`[data-text*="${words}"]`)).boundingBox();
+  const isOn = (on = page) => on.evaluate(() => document.querySelector('shisho-scan') !== null);
+  const mark = (words, on = page) => on.locator('shisho-scan .mark').filter({ has: on.locator('.line') }).and(on.locator(`[data-text*="${words}"]`)).boundingBox();
   const tap = (on = page) => on.keyboard.press('Alt', { delay: 60 });
   const manga = ['明日の試合は絶対に負けないぞ！', 'え、でも雨が降るって聞いたよ', 'その夜、彼は一人で駅まで歩いて帰った。'];
 

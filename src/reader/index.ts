@@ -53,7 +53,7 @@ async function openUrl(address: string) {
   const name = decodeURIComponent(url.pathname.split('/').at(-1) || 'PDF');
   if (url.protocol === 'file:') {
     if (!await chrome.extension.isAllowedFileSchemeAccess()) {
-      throw hint('Chrome does not let Sensei read files on this computer by itself. Drop the PDF here, or turn on "Allow access to file URLs" in Sensei\'s details at chrome://extensions.');
+      throw hint('Chrome does not let Shisho read files on this computer by itself. Drop the PDF here, or turn on "Allow access to file URLs" in Shisho\'s details at chrome://extensions.');
     }
   } else if (!/^https?:$/.test(url.protocol)) throw new Error(`Unsupported address: ${url.protocol}`);
   message.textContent = 'Opening';

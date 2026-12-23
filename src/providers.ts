@@ -1,4 +1,4 @@
-// The AI services that Sensei can use. One is in use at a time, and each keeps its own key and model.
+// The AI services that Shisho can use. One is in use at a time, and each keeps its own key and model.
 import { AiProblem } from './background/ai/problem';
 import type { Settings } from './settings';
 

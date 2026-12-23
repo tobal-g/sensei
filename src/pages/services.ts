@@ -9,7 +9,7 @@ import { h } from '../ui/dom';
 import { routerSignIn, signIn } from './sign-in';
 
 const ABOUT: Record<ProviderId, string> = {
-  claude: 'API key. Sensei was made and tested with it',
+  claude: 'API key. Shisho was made and tested with it',
   chatgpt: 'Sign in with your Plus or Pro plan',
   openai: 'API key',
   gemini: 'API key, with a free tier',
@@ -53,7 +53,7 @@ export async function chooseService(place: HTMLElement) {
     if (models.length && !models.some((m) => m.id === model)) throw new AiProblem(`${PROVIDERS[id].company} has no model called ${model}.`);
     await saveService(id, { ...changes, ...(model !== PROVIDERS[id].model && { model }) }, { ...more, provider: id });
     choosing = false;
-    return `Ready. Sensei uses ${id === 'own' ? model : PROVIDERS[id].name} now.`;
+    return `Ready. Shisho uses ${id === 'own' ? model : PROVIDERS[id].name} now.`;
   }
 
   async function draw() {
@@ -66,7 +66,7 @@ export async function chooseService(place: HTMLElement) {
         open = id;
         choosing = false;
         status = '';
-        if (connected(id)) { await saveSettings({ provider: id }); status = `Sensei uses ${PROVIDERS[id].name} now.`; }
+        if (connected(id)) { await saveSettings({ provider: id }); status = `Shisho uses ${PROVIDERS[id].name} now.`; }
         await draw();
         place.querySelector<HTMLInputElement>(`input[value="${id}"]`)?.focus();
       });
@@ -91,7 +91,7 @@ export async function chooseService(place: HTMLElement) {
         return done;
       }), 'main'), ' or paste a key:') : null;
     return [router, keyForm(id, settings, saved), model, line,
-      saved && id !== 'gemini' ? null : h('p', { class: 'hint' }, ...(saved ? [] : [link('Get a key', PROVIDERS[id].keyPage!), '. ']), id === 'gemini' ? 'On the free tier, Google may use what Sensei sends to improve its products.' : '')];
+      saved && id !== 'gemini' ? null : h('p', { class: 'hint' }, ...(saved ? [] : [link('Get a key', PROVIDERS[id].keyPage!), '. ']), id === 'gemini' ? 'On the free tier, Google may use what Shisho sends to improve its products.' : '')];
   }
 
   function keyForm(id: ProviderId, settings: Settings, saved?: string) {
@@ -115,17 +115,17 @@ export async function chooseService(place: HTMLElement) {
       // Another account can have other models.
       const offered = await listModels(ai);
       const model = offered.some((m) => m.id === models.chatgpt) ? models.chatgpt! : firstChoice(offered);
-      if (!model) throw new AiProblem('This ChatGPT plan has no model that Sensei can use.');
+      if (!model) throw new AiProblem('This ChatGPT plan has no model that Shisho can use.');
       await saveService('chatgpt', { model }, { provider: 'chatgpt' });
       return 'You\'re using your ChatGPT plan.';
     });
     if (ready) {
       return [h('p', {}, `Signed in${await accountName() ? ` as ${await accountName()}` : ''}. Using ChatGPT plan. `, link('Manage usage', USAGE_PAGE), ' ',
-        button('Sign out', () => void act('Signing out', async () => (await signOut() ? 'Signed out.' : 'Signed out here, but OpenAI could not be told. You can disconnect Sensei in the settings of ChatGPT.')), 'link'))];
+        button('Sign out', () => void act('Signing out', async () => (await signOut() ? 'Signed out.' : 'Signed out here, but OpenAI could not be told. You can disconnect Shisho in the settings of ChatGPT.')), 'link'))];
     }
     const known = Boolean((await readRegistration()).client);
     return [h('p', {}, button('Continue with ChatGPT', () => enter(false), 'main'), ...(known ? [' ', button('Use another account', () => enter(true), 'link')] : [])),
-      h('p', { class: 'hint' }, 'Sensei then uses your plan, not an API key. You sign in again after quitting Chrome, because the sign-in is never written to disk.')];
+      h('p', { class: 'hint' }, 'Shisho then uses your plan, not an API key. You sign in again after quitting Chrome, because the sign-in is never written to disk.')];
   }
 
   function ownForm(settings: Settings, ready: boolean) {
@@ -149,7 +149,7 @@ export async function chooseService(place: HTMLElement) {
     return form;
   }
 
-  const ownHelp = () => h('p', { class: 'hint' }, 'Ollama has to allow Sensei first. On a Mac, run this in Terminal and open Ollama again: ',
+  const ownHelp = () => h('p', { class: 'hint' }, 'Ollama has to allow Shisho first. On a Mac, run this in Terminal and open Ollama again: ',
     h('code', {}, `launchctl setenv OLLAMA_ORIGINS "${location.origin}"`), ' It lasts until the Mac restarts.');
 
   function modelLine(id: ProviderId, ai: Connection) {
