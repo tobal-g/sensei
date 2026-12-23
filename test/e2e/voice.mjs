@@ -29,8 +29,8 @@ export function voices(folder) {
 
 export async function voiceChecks({ context, page, home, account, check, select, card, text, finished, snap }) {
   const engine = context.serviceWorkers().find((w) => !w.url().startsWith(home)) ?? await context.waitForEvent('serviceworker', (w) => !w.url().startsWith(home));
-  /** What was said since the last time. A stop with nothing to stop does not count. */
-  const said = async () => { await page.waitForTimeout(150); return engine.evaluate(() => { const all = self.said; self.said = []; return all; }); };
+  /** What was said since the last time. After a stop, the next words wait a moment. */
+  const said = async () => { await page.waitForTimeout(450); return engine.evaluate(() => { const all = self.said; self.said = []; return all; }); };
   const words = async () => (await said()).map((s) => s.text ?? s);
   const finish = () => engine.evaluate(() => self.finish());
   const speaker = (inside) => card(page).locator(`${inside} .say`);
@@ -102,7 +102,7 @@ export async function voiceChecks({ context, page, home, account, check, select,
 
   await check('a word is said to the end when the correction arrives in the meantime', async () => {
     const field = '昨日私は昨日魚を食べるました。';
-    account.state.delay = 120;
+    account.state.delay = 400;
     await page.evaluate((t) => { const f = document.createElement('textarea'); f.id = 'own'; f.value = t; f.style.cssText = 'position:fixed;left:20px;top:20px;width:500px;height:60px;z-index:9'; document.body.append(f); f.focus(); f.setSelectionRange(3, 3); }, field);
     await page.keyboard.press('Alt');
     const word = card(page).locator('.touch', { hasText: '魚' });
@@ -146,13 +146,13 @@ export async function voiceChecks({ context, page, home, account, check, select,
   await check('a voice that stays silent is not waited for', async () => {
     await engine.evaluate(() => { self.mute = true; });
     await speaker('header').click();
-    await card(page).getByText('The voice did not start. Try again.').waitFor({ timeout: 7000 });
+    await card(page).getByText('Quit Chrome').waitFor({ timeout: 9000 });
     assert.equal(await on(), 0);
     await engine.evaluate(() => { self.mute = false; });
     await said();
     await speaker('header').click();
     assert.equal((await words()).length, 1);
-    assert.doesNotMatch(await text(page), /did not start/);
+    assert.doesNotMatch(await text(page), /Quit Chrome/);
     await page.keyboard.press('Escape');
     await said();
   });
@@ -177,8 +177,114 @@ export async function voiceChecks({ context, page, home, account, check, select,
     await popup.goto(`${home}popup.html`);
     await popup.fill('#text', '雨');
     await popup.locator('.card header .say').click();
-    await popup.waitForTimeout(150);
     assert.equal((await words()).at(-1), '雨');
     await popup.close();
   });
+}
+
+/**
+ * Stands in for speech in Chrome on a Mac, written after Chrome's tts_controller_impl.cc and tts_mac.mm. The voice counts as speaking for
+ * a moment after it was stopped. What arrives in that moment is parked, and only pause and resume get it out: there is no event and no error.
+ */
+function chromeOnAMac({ lag = 120, never = false, hung = false, lostEnd = false, refuse = 0 }) {
+  const heard = window.heard = [];
+  let busy = false, timers = [], current, parked = [], paused = false, page = [];
+  const later = (ms, f) => timers.push(setTimeout(f, ms));
+  const fire = (u, name, error) => setTimeout(() => {
+    if (name !== 'start' && page[0] === u) { page.shift(); if (page[0]) begin(page[0]); }
+    u['on' + name]?.({ error });
+  });
+  const free = () => { if (!never) setTimeout(() => { busy = false; }, lag); };
+  const voice = (u) => {
+    current = u; busy = true;
+    if (hung) return;
+    later(40, () => { heard.push(u.text); fire(u, 'start'); });
+    if (!lostEnd) later(400, () => { free(); current = undefined; fire(u, 'end'); });
+  };
+  const stop = () => {
+    timers.forEach(clearTimeout); timers = []; paused = false;
+    if (busy) free();
+    if (current) fire(current, 'error', 'interrupted');
+    parked.forEach((u) => fire(u, 'error', 'canceled'));
+    current = undefined; parked = [];
+  };
+  const begin = (u) => {
+    if (refuse-- > 0) { fire(u, 'error', 'canceled'); return; }
+    if (paused || current || busy) parked.push(u); else voice(u);
+  };
+  const fake = Object.assign(new EventTarget(), {
+    getVoices: () => [{ name: 'Kyoko', lang: 'ja-JP', localService: true }],
+    speak(u) { page.push(u); if (page.length === 1) begin(u); },
+    cancel() { page = []; stop(); },
+    pause() { paused = true; },
+    resume() { if (!page.length || !paused) return; paused = false; if (!current && parked.length) voice(parked.shift()); },
+  });
+  Object.defineProperties(fake, { speaking: { get: () => page.length > 0 }, pending: { get: () => page.length > 1 } });
+  Object.defineProperty(window, 'speechSynthesis', { value: fake });
+  window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
+}
+
+export async function macVoiceChecks({ context, home, check }) {
+  /** Opens the popup with 雨 in it, on a Mac that behaves in this way. */
+  const withVoice = async (kind, use) => {
+    const popup = await context.newPage();
+    await popup.addInitScript(chromeOnAMac, kind);
+    await popup.goto(`${home}popup.html`);
+    await popup.fill('#text', '雨');
+    const speaker = popup.locator('.card header .say');
+    await speaker.waitFor();
+    const heard = (count, timeout = 3000) => popup.waitForFunction((n) => window.heard.length >= n, count, { timeout }).then(() => popup.evaluate(() => window.heard.length), () => popup.evaluate(() => `only ${window.heard.length}`));
+    try { await use({ popup, speaker, heard, on: () => popup.locator('.say.on').count() }); } finally { await popup.close(); }
+  };
+
+  await check('on a Mac: again and again, also right after a stop', () => withVoice({}, async ({ popup, speaker, heard }) => {
+    for (let n = 1; n <= 4; n++) {
+      await speaker.click();
+      assert.equal(await heard(n), n);
+      await speaker.click();
+      if (n === 2) await popup.waitForTimeout(500);
+    }
+  }));
+
+  await check('on a Mac: a sentence, then one of its words while it is still said', () => withVoice({}, async ({ popup, heard }) => {
+    await popup.fill('#text', '雨が降ったので、図書館で本を読みました。');
+    await popup.locator('.sentence .say').click();
+    assert.equal(await heard(1), 1);
+    await popup.locator('.touch', { hasText: '図書館' }).click();
+    assert.equal(await heard(2), 2);
+    await popup.locator('.touch', { hasText: '本' }).click();
+    assert.equal(await heard(3), 3);
+    assert.deepEqual(await popup.evaluate(() => window.heard), ['雨が降ったので、図書館で本を読みました。', '図書館で', 'ほんを']);
+  }));
+
+  await check('on a Mac: when the voice counts as speaking for ever after the first word', () => withVoice({ never: true }, async ({ popup, speaker, heard, on }) => {
+    for (let n = 1; n <= 3; n++) {
+      await speaker.click();
+      assert.equal(await heard(n), n);
+      await popup.locator('.say.on').waitFor({ state: 'detached' });
+    }
+    assert.equal(await on(), 0);
+  }));
+
+  await check('on a Mac: when the end of a word is never reported', () => withVoice({ lostEnd: true }, async ({ popup, speaker, heard }) => {
+    for (let n = 1; n <= 2; n++) {
+      await speaker.click();
+      assert.equal(await heard(n), n);
+      await popup.locator('.say.on').waitFor({ state: 'detached', timeout: 5000 });
+    }
+  }));
+
+  await check('on a Mac: when Chrome drops the first try', () => withVoice({ refuse: 1 }, async ({ speaker, heard }) => {
+    await speaker.click();
+    assert.equal(await heard(1), 1);
+  }));
+
+  await check('on a Mac: a voice that hangs is explained, and an impatient click changes nothing', () => withVoice({ hung: true }, async ({ popup, speaker, on }) => {
+    await speaker.click();
+    await popup.waitForTimeout(300);
+    await speaker.click();
+    assert.equal(await on(), 1, 'it is still trying');
+    await popup.getByText('Quit Chrome').waitFor({ timeout: 9000 });
+    assert.equal(await on(), 0);
+  }));
 }

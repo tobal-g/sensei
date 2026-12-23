@@ -7,11 +7,20 @@ const JAPANESE = '[\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}ー、
 const GAPS = new RegExp(`(?<=${JAPANESE})\\s+(?=${JAPANESE})`, 'gu');
 /** Most voices speak a little fast for a learner. */
 const RATE = 0.9;
-/** A voice that has to be loaded first can take a second or two. */
-const PATIENCE = 5000;
+/**
+ * A voice of the Mac still counts as speaking for a moment after it stopped. What Chrome gets in that moment it parks in a queue that
+ * nothing empties: the words are never said, and there is no event and no error.
+ */
+const SETTLE = 250;
+/** With no sound after this time, the words are probably parked. */
+const PARKED = 800;
+/** A voice that has to be loaded first can take a second or two, so the last try gets more time. */
+const PATIENCE = [3200, 1700];
+/** More than a voice needs for a text. Chrome does not always tell when it is over. */
+const longest = (text: string) => 2500 + 450 * text.length;
 
 const NO_VOICE = 'There is no Japanese voice on this computer. On a Mac, add one in System Settings, under Accessibility.';
-const NO_SOUND = 'The voice did not start. Try again.';
+const NO_SOUND = 'No sound came. Quit Chrome and open it again, which usually helps.';
 
 /**
  * Apple's good Japanese voices. The better versions that can be downloaded have more behind their name, such as "Kyoko (Enhanced)",
@@ -42,35 +51,50 @@ async function findVoice(): Promise<SpeechSynthesisVoice | undefined> {
   return bestVoice(speechSynthesis.getVoices());
 }
 
-/** Stops what is being said now. */
-let stop: (() => void) | undefined;
-export const hush = () => stop?.();
+/** What is being said now. Its words can still be on their way to the voice. */
+let now: { heard: boolean; stop(): void } | undefined;
+export const hush = () => now?.stop();
+
+/** When the voice is ready for something new. */
+let ready = 0;
+const settle = () => { ready = performance.now() + SETTLE; };
+const silence = () => { speechSynthesis.cancel(); settle(); };
 
 /** Says one thing at a time. `onEnd` hears when it is over, and what went wrong if it did. */
 function say(text: string, onEnd: (problem?: string) => void) {
   hush();
-  let utterance: SpeechSynthesisUtterance | undefined;
+  let current: SpeechSynthesisUtterance | undefined;
   let timer: number | undefined;
+  const wait = (ms: number, then: () => void) => { clearTimeout(timer); timer = window.setTimeout(then, ms); };
+  const own = { heard: false, stop() { end(); if (current) silence(); } };
   const end = (problem?: string) => {
-    if (stop !== own) return;
-    stop = undefined;
+    if (now !== own) return;
+    now = undefined;
     clearTimeout(timer);
     onEnd(problem);
   };
-  const own = () => { end(); if (utterance) speechSynthesis.cancel(); };
-  stop = own;
-  void findVoice().then((voice) => {
-    if (stop !== own) return;
-    if (!voice) { end(NO_VOICE); return; }
-    utterance = Object.assign(new SpeechSynthesisUtterance(text), { voice, lang: voice.lang, rate: RATE });
-    utterance.onstart = () => clearTimeout(timer);
-    utterance.onend = () => end();
-    utterance.onerror = ({ error }) => end(error === 'canceled' || error === 'interrupted' ? undefined : NO_SOUND);
+  now = own;
+
+  const attempt = (voice: SpeechSynthesisVoice, more: number) => {
     // The page may be speaking too, and this would wait for it.
-    if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
-    speechSynthesis.speak(utterance);
-    timer = window.setTimeout(() => { end(NO_SOUND); speechSynthesis.cancel(); }, PATIENCE);
-  });
+    if (speechSynthesis.speaking || speechSynthesis.pending) silence();
+    wait(ready - performance.now(), () => {
+      const utterance = current = Object.assign(new SpeechSynthesisUtterance(text), { voice, lang: voice.lang, rate: RATE });
+      const failed = () => { current = undefined; silence(); if (more) attempt(voice, more - 1); else end(NO_SOUND); };
+      const isCurrent = () => now === own && current === utterance;
+      utterance.onstart = utterance.onboundary = () => { if (isCurrent()) { own.heard = true; wait(longest(text), end); } };
+      utterance.onend = () => { if (isCurrent()) { settle(); end(); } };
+      utterance.onerror = () => { if (isCurrent()) { if (own.heard) end(); else failed(); } };
+      speechSynthesis.speak(utterance);
+      wait(PARKED, () => {
+        // The only thing that makes Chrome look at what it has parked.
+        speechSynthesis.pause();
+        speechSynthesis.resume();
+        wait(PATIENCE[more], failed);
+      });
+    });
+  };
+  void findVoice().then((voice) => { if (now !== own) return; if (voice) attempt(voice, 1); else end(NO_VOICE); });
 }
 
 /** A small button that reads a text aloud, or stops. */
@@ -88,7 +112,8 @@ export class Speaker {
   set text(text: string) { this.words = withoutEmoji(text).replace(GAPS, '').trim(); }
 
   toggle() {
-    if (this.speaking) { hush(); return; }
+    // Clicking again because nothing is heard yet is not meant as a stop.
+    if (this.speaking) { if (now?.heard) hush(); return; }
     this.onProblem('');
     say(this.words, (problem) => { this.show(false); if (problem) this.onProblem(problem); });
     this.show(true);

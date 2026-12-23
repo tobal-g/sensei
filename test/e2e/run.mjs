@@ -12,7 +12,7 @@ import { WORDS, pictureChecks } from './pictures.mjs';
 import { DOCS, DOCS_TEXT, fakeAnthropic, site } from './servers.mjs';
 import { docsTypingChecks } from './docs-typing.mjs';
 import { typingChecks } from './typing.mjs';
-import { voiceChecks, voices } from './voice.mjs';
+import { macVoiceChecks, voiceChecks, voices } from './voice.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const realDocs = process.argv.includes('--google-docs');
@@ -202,6 +202,7 @@ else if (pictures) await group('pictures', { saveKey: true }, (tools) => picture
 else await Promise.all([
 group('docs', { saveKey: true }, docsChecks),
 
+group('mac-voice', { saveKey: true }, (tools) => macVoiceChecks(tools)),
 group('voice', { saveKey: true, others: [voices(path.resolve('dist-test/voices'))] }, (tools) => voiceChecks({ ...tools, select, card, text, finished, snap })),
 
 group('cards', { saveKey: false }, async ({ context, page, home, key, account, check }) => {
