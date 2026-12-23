@@ -28,7 +28,7 @@ async function run<T>(store: StoreName, mode: IDBTransactionMode, action: (s: ID
 export function cardKey(card: Card, query: Query): string {
   if (card.kind === 'kanji') return `kanji|${card.text}`;
   if (card.kind === 'word' && (card.gap === null || card.gap === 'no-example')) return `word|${card.candidates[0].id}|${card.candidates[0].lemma}`;
-  return `sentence|${card.text}|${query.sentence}`;
+  return `${card.kind === 'phrase' && query.mine ? 'check' : 'sentence'}|${card.text}|${query.sentence}`;
 }
 
 const answerKey = (key: string) => `${PROMPT_VERSION}|${key}`;

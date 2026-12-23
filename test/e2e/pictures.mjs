@@ -75,9 +75,9 @@ export async function pictureChecks({ context, page, home, account, setSettings,
     await page.mouse.move(bubble.x + 18, bubble.y + 60, { steps: 4 });
     await page.mouse.move(bubble.x + 18, bubble.y + 18 + 26 * 4, { steps: 4 });
     await page.mouse.up();
-    await card(page).locator('.parts').waitFor();
+    await card(page).locator('.sentence').waitFor();
     await page.keyboard.up('Alt');
-    assert.equal(await card(page).locator('.headword').innerText(), '絶対に負けないぞ');
+    assert.equal(await card(page).locator('.sentence').innerText(), '絶対に負けないぞ');
     await finished(page);
     assert.match(account.requests.at(-1).body.messages[0].content, /<sentence>明日の試合は絶対に負けないぞ！<\/sentence>\n<selected>絶対に負けないぞ<\/selected>/);
     assert.equal(await isOn(), false);
@@ -119,11 +119,14 @@ export async function pictureChecks({ context, page, home, account, setSettings,
     await page.mouse.down();
     await page.mouse.move(line.x + line.width - 20, line.y + line.height - 30, { steps: 5 });
     await page.mouse.up();
-    await card(page).locator('.parts').waitFor();
+    await card(page).locator('.sentence').waitFor();
     const [text1, card1] = [await mark('もり'), await card(page).boundingBox()];
     assert.ok(card1.x >= text1.x + text1.width || card1.y >= text1.y + text1.height || card1.y + card1.height <= text1.y, 'the card must not cover the text');
-    const shown = (await card(page).locator('.parts').innerText()).replace(/\n+/g, ' ');
-    for (const part of ['もりの 森の forest', 'おくへ 奥へ', 'さがしました 探しました to search']) assert.ok(shown.includes(part), `missing "${part}" in: ${shown}`);
+    for (const [printed, meaning] of [['もりの', '森の もりの forest'], ['おくへ', '奥へ おくへ'], ['さがしました', '探しました さがしました to search']]) {
+      await card(page).getByText(printed, { exact: true }).first().click();
+      const shown = (await card(page).locator('.word').innerText()).replace(/\s+/g, ' ');
+      assert.ok(shown.startsWith(meaning), `${printed} shows "${shown}"`);
+    }
     await finished(page);
     assert.equal(account.requests.filter((r) => r.body.system.startsWith('You prepare text')).length, 1, 'the spelling is saved');
     assert.match(account.requests.at(-1).body.messages[0].content, /<sentence>森の奥へ出かけて、甘い実を探しました。<\/sentence>/);

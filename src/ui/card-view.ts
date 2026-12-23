@@ -1,6 +1,7 @@
 import type { PortReply, PortRequest, Request } from '../messages';
-import { AUTO_LIMIT, correctedParts, type Candidate, type Card, type ChatTurn, type Explanation, type LookupReply, type Part, type PhraseCard, type Query, type WordCard } from '../types';
+import { correctedParts, type Candidate, type Card, type ChatTurn, type Explanation, type LookupReply, type PhraseCard, type Query, type Replace, type WordCard } from '../types';
 import { h, mixed } from './dom';
+import { SentenceLine } from './sentence-line';
 
 interface Options {
   /** Wait this long before asking Haiku, in case the selection is still changing. */
@@ -8,6 +9,10 @@ interface Options {
   onClose?: () => void;
   /** The text in kana as the page has it, when the card is about its normal spelling. */
   printed?: string;
+  /** Puts a correction in the learner's own text. */
+  replace?: Replace;
+  /** They pressed the key to have this checked, so nothing has to be confirmed or waited for. */
+  asked?: boolean;
 }
 
 const SHORT_SENSE = 2;
@@ -24,15 +29,21 @@ export class CardView {
   private timer?: number;
   private readonly input = h('textarea', { rows: 1, placeholder: 'Ask a follow-up question', maxLength: 2000 });
   private asked = false;
+  private readonly sentence = new SentenceLine();
+  /** For a sentence that is right, but that people say in another way. */
+  private readonly usual = new SentenceLine();
+  /** What came of putting the correction in their text. */
+  private readonly outcome = h('span', {});
 
   constructor(private readonly query: Query, private readonly reply: LookupReply, private readonly options: Options) {
     this.explanation = reply.explanation ?? {};
     this.status.setAttribute('role', 'status');
     this.element.append(this.header(), this.body, this.status, this.chatBox);
     this.drawChat();
-    if (reply.mode === 'auto') this.begin(options.settle);
-    else if (reply.mode === 'ask') this.status.replaceChildren(button(reply.card.kind === 'phrase' ? 'Explain this passage' : 'Explain this', () => this.begin(0)));
-    else if (reply.mode === 'no-key') this.status.replaceChildren('Add an API key for a full explanation and questions. ', settingsButton());
+    const isPhrase = reply.card.kind === 'phrase';
+    if (reply.mode === 'auto' || (reply.mode === 'ask' && options.asked)) this.begin(options.asked ? 0 : options.settle);
+    else if (reply.mode === 'ask') this.status.replaceChildren(button(!isPhrase ? 'Explain this' : query.mine ? 'Check this text' : 'Translate this text', () => this.begin(0)));
+    else if (reply.mode === 'no-key') this.status.replaceChildren(`Add an API key for ${isPhrase ? 'a translation' : 'a full explanation'} and questions. `, settingsButton());
     this.draw();
   }
 
@@ -51,8 +62,9 @@ export class CardView {
 
   private begin(delay: number) {
     this.waiting = true;
-    this.status.replaceChildren(this.card.kind === 'word' && this.card.gap === 'no-example' ? 'Adding an example'
-      : this.card.kind === 'word' && this.query.alone ? 'Finding the likely meaning' : 'Reading the sentence');
+    this.status.replaceChildren(this.card.kind === 'phrase' ? (this.query.mine ? 'Checking' : 'Translating')
+      : this.card.kind === 'word' && this.card.gap === 'no-example' ? 'Adding an example'
+        : this.query.alone ? 'Finding the likely meaning' : 'Reading the sentence');
     this.status.classList.add('working');
     this.timer = window.setTimeout(() => {
       this.port = this.open('explain', { query: this.query }, (message) => {
@@ -102,22 +114,22 @@ export class CardView {
 
   private header(): HTMLElement {
     const { card } = this;
-    const text = this.options.printed ?? card.text;
-    const word = h('span', { class: text.length > 12 ? 'headword long' : 'headword', lang: 'ja' }, text);
+    const word = h('span', { class: 'headword', lang: 'ja' }, this.options.printed ?? card.text);
     const reading = h('span', { class: 'reading', lang: 'ja' });
     const { onClose } = this.options;
     const close = onClose && h('button', { class: 'close', type: 'button', title: 'Close', onclick: onClose });
     close?.setAttribute('aria-label', 'Close');
-    return h('header', {}, h('div', { class: 'title' }, word, reading), close);
+    return h('header', { class: card.kind === 'phrase' ? 'passage' : '' }, h('div', { class: 'title' }, ...(card.kind === 'phrase' ? [this.sentence.line] : [word, reading])), close);
   }
 
   private draw() {
     const { card } = this;
-    const reading = this.element.querySelector('.reading')!;
     const { printed } = this.options;
+    if (card.kind === 'phrase') { this.body.replaceChildren(...this.phraseRows(card).filter((r) => r !== null)); return; }
+    const reading = this.element.querySelector('.reading')!;
     reading.textContent = card.kind === 'word' && printed ? card.text : this.candidate && this.candidate.reading !== card.text ? this.candidate.reading : '';
     const open = new Set([...this.body.querySelectorAll<HTMLElement>('[data-open]')].map((e) => e.dataset.open));
-    const rows = card.kind === 'word' ? this.wordRows(card) : card.kind === 'kanji' ? this.kanjiRows() : this.phraseRows(card);
+    const rows = card.kind === 'word' ? this.wordRows(card) : this.kanjiRows();
     this.body.replaceChildren(...rows.filter((r) => r !== null));
     // Redrawing while Haiku writes must not close what was opened.
     for (const b of this.body.querySelectorAll<HTMLButtonElement>('button[data-reveal]')) if (open.has(b.dataset.reveal)) b.click();
@@ -153,19 +165,29 @@ export class CardView {
   }
 
   private phraseRows(card: PhraseCard): (Node | null)[] {
-    const { insight, watch, example, exampleEnglish, translation } = this.explanation;
-    const parts = () => h('div', { class: 'parts' }, ...correctedParts(card.parts, this.explanation.words).map((part) => partRow(part, this.options.printed !== undefined)));
-    const long = card.text.length > AUTO_LIMIT;
+    const { check, fixed, fixedParts = [], why, translation, words } = this.explanation;
+    const wrong = check === 'wrong' && fixed;
+    const own = { text: this.options.printed ?? card.text, parts: correctedParts(card.parts, words) };
+    this.sentence.show(wrong ? { text: fixed, parts: fixedParts, original: card.text } : own);
+    if (fixed && !wrong) this.usual.show({ text: fixed, parts: fixedParts, original: card.text, onlyNew: true });
     return [
-      long ? h('div', { class: 'reveals' }, reveal('Show word by word', 'parts', parts))
-        : parts(),
-      insight ? row('Key insight:', ...mixed(insight)) : null,
-      watch ? row('Watch out:', ...mixed(watch)) : null,
-      example ? exampleRow([example, exampleEnglish ?? '']) : null,
-      h('div', { class: 'reveals' },
-        exampleEnglish ? reveal('Show English', 'english', () => h('p', {}, exampleEnglish)) : null,
-        translation ? reveal('Show translation', 'translation', () => h('p', {}, translation)) : null),
+      this.sentence.box,
+      translation ? h('p', { class: 'translation' }, ...mixed(translation)) : null,
+      check === 'right' ? h('p', { class: 'fine' }, 'Nothing to fix') : null,
+      fixed && !wrong ? h('div', { class: 'usual' }, h('p', { class: 'fine' }, 'Correct, but people usually say:'), this.usual.line, this.usual.box) : null,
+      why ? h('p', { class: 'row' }, ...mixed(why)) : null,
+      fixed && !this.waiting ? h('p', { class: 'actions' }, this.outcome.hasChildNodes() ? this.outcome : this.replacer(fixed)) : null,
     ];
+  }
+
+  private replacer(fixed: string): HTMLElement {
+    const { replace } = this.options;
+    const paste = /Mac/.test(navigator.platform) ? 'Cmd+V' : 'Ctrl+V';
+    const copy = () => navigator.clipboard.writeText(fixed).then(() => 'copied' as const, () => 'failed' as const);
+    return button(replace ? 'Replace in my text' : 'Copy', () => void (replace ? replace(fixed).catch(copy) : copy()).then((result) => {
+      this.outcome.replaceChildren({ replaced: 'Replaced', ready: `Copied. Press ${paste} to put it in.`, copied: 'Copied', failed: 'That did not work. Copy it from above.' }[result]);
+      this.draw();
+    }));
   }
 
   private kanjiRows(): (Node | null)[] {
@@ -180,7 +202,7 @@ export class CardView {
       kun.length ? row('On its own:', japanese(kunText)) : null,
       on.length ? row('In compounds:', japanese(on.join('、'))) : null,
       words.length ? h('div', { class: 'row' }, h('b', {}, 'Common words'),
-        h('div', { class: 'parts' }, ...words.map(([word, reading, gloss]) => partRow({ text: word, reading, gloss, notes: [] })))) : null,
+        h('div', { class: 'parts' }, ...words.map(wordRow))) : null,
     ];
   }
 
@@ -254,13 +276,7 @@ function kindLine(c: Candidate): string {
   return c.pos;
 }
 
-/** With `kana`, the reading comes first and the normal spelling is beside it, for text that was printed in kana. */
-function partRow(part: Part, kana = false): HTMLElement {
-  const spelled = kana && /\p{Script=Han}/u.test(part.text);
-  return h('div', { class: 'part' },
-    h('span', { class: 'part-text', lang: 'ja', title: part.reading }, spelled ? `${part.reading} ` : part.text, spelled ? h('span', { class: 'note' }, part.text) : null),
-    h('span', {}, part.gloss, part.gloss && part.notes.length ? ' ' : '', part.notes.length ? h('span', { class: 'note' }, ...mixed(`(${part.notes.join('; ')})`)) : null));
-}
+const wordRow = ([word, reading, gloss]: [string, string, string]) => h('div', { class: 'part' }, h('span', { class: 'part-text', lang: 'ja', title: reading }, word), h('span', {}, gloss));
 
 /** A button that is replaced by what it reveals. */
 function reveal(label: string, name: string, content: () => HTMLElement): HTMLElement {

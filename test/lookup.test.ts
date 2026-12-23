@@ -69,7 +69,7 @@ test('in plain kana, everyday words come before rare ones', () => {
 test('small words in a sentence keep their everyday meaning', () => {
   const glosses = (sentence: string) => Object.fromEntries(phrase(sentence).map((p) => [p.text, p.gloss]));
   const singer = glosses('魚屋さんと鳥のような声の歌手は有名になりました');
-  assert.match(singer['さんと'], /^Mr/);
+  assert.match(singer['魚屋さんと'], /^fish/, 'さん belongs to the person before it');
   assert.match(singer['ような'], /^like/);
   assert.match(singer['なりました'], /^to become/);
   assert.match(glosses('子がいました')['いました'], /^to be/);
@@ -78,6 +78,10 @@ test('small words in a sentence keep their everyday meaning', () => {
   assert.match(glosses('何をしているんだろう')['んだろう'], /^I wonder/);
   assert.equal(glosses('わっせわっせ')['せ'], '');
   assert.match(glosses('雨が降ったような気がする')['ような気がする'], /^I feel/);
+  assert.match(glosses('先生は何時にいらっしゃいますか')['いらっしゃいますか'], /^to come/);
+  assert.match(glosses('お荷物をお持ちしましょうか')['お持ちしましょうか'], /^to hold/);
+  assert.match(glosses('先生はお帰りになりました')['お帰りになりました'], /^return/);
+  assert.match(glosses('毎日起きなきゃいけない')['起きなきゃいけない'], /^to get up/);
 });
 
 test('a sentence shows the word that is meant, with its grammar', () => {
@@ -129,11 +133,12 @@ test('particles stay with their word', () => {
   assert.deepEqual(phrase('昨日は寒かったから、家にいました').map((p) => p.notes.at(-1)), ['topic', 'because', 'to, at, in', 'past']);
 });
 
-test('nothing in a sentence is lost or repeated', () => {
+// The card shows the whole sentence. This is about the words that can be pointed at, and a word in another language is not one.
+test('no Japanese in a sentence is lost or repeated', () => {
   for (const s of ['彼女は日本語が話せるようになったので、とても嬉しそうだった。', 'すみません、このバスは駅まで行きますか。', '毎朝六時に起きて、コーヒーを飲みながら新聞を読みます。',
     '明日雨が降ったら、試合は中止になるかもしれない。', '日本に行ったことがありますか。', 'もっと早く寝ればよかったのに。', '窓を開けてもいいですか？', '田中さんはAppleで働いているそうです。',
     'お金がなくて、何も買えなかった。', 'この漢字の読み方を教えてください。', '電車が遅れたせいで会議に間に合わなかった。', '私にとって家族は一番大切なものです。']) {
-    assert.equal(phrase(s).map((p) => p.text).join(''), s.replace(/[、。？]/g, ''), s);
+    assert.equal(phrase(s).map((p) => p.text).join(''), s.replace(/[、。？A-Za-z]/g, ''), s);
   }
 });
 

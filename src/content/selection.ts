@@ -1,10 +1,10 @@
 import { MAX_SELECTION, type Query } from '../types';
 
 const KANA = /[\p{Script=Hiragana}\p{Script=Katakana}]/u;
-const JAPANESE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
+export const JAPANESE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
 export const SENTENCE_END = /[。！？!?\u0001]/;
 /** How far to look for the start and end of the sentence. */
-const REACH = 160;
+export const REACH = 160;
 const HARD_BREAK = '\u0001';
 
 /** Reads the selected Japanese and the sentence it is in. Null when it is not Japanese, or is so long that it is probably being copied. */
@@ -38,25 +38,22 @@ export function readAlone(raw: string): Query | null {
 }
 
 /** Chinese is all kanji. On a page that says it is Chinese, only kana shows that the text is Japanese. */
-const isChinese = (text: string) => /^zh/i.test(document.documentElement.lang) && !KANA.test(text);
+export const isChinese = (text: string) => /^zh/i.test(document.documentElement.lang) && !KANA.test(text);
 
 /** PDFs often store 行 as the look-alike radical U+2F8F, which no dictionary knows. */
 const RADICAL = /[\u2E80-\u2FDF]/g;
 /** Line breaks in HTML source mean nothing between Japanese characters. */
-const squeeze = (s: string) => s.replace(RADICAL, (c) => c.normalize('NFKC')).replace(/\s+/g, ' ').replace(/(?<![\w.,!?]) | (?![\w(])/g, '');
+export const squeeze = (s: string) => s.replace(RADICAL, (c) => c.normalize('NFKC')).replace(/\s+/g, ' ').replace(/(?<![\w.,!?]) | (?![\w(])/g, '');
 
-/** Text before, inside and after the range, without furigana, which would double every reading. */
-function textAround(range: Range) {
-  const parts = { before: '', inside: '', after: '' };
-  const root = range.commonAncestorContainer.getRootNode();
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, (node) =>
-    node instanceof Element && (/^(RT|RP|SCRIPT|STYLE|NOSCRIPT|TEXTAREA)$/i.test(node.tagName) || node.getAttribute('aria-hidden') === 'true')
-      ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT);
+/** Walks over text, without furigana, which would double every reading. */
+export const readable = (root: Node) => document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, (node) =>
+  node instanceof Element && (/^(RT|RP|SCRIPT|STYLE|NOSCRIPT|TEXTAREA)$/i.test(node.tagName) || node.getAttribute('aria-hidden') === 'true')
+    ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT);
 
+/** Finds the block that text directly in an element belongs to. Text of another block is on another line. */
+export function blockFinder(): (parent: Element) => Element {
   const blocks = new Map<Element, Element>();
-  const blockOf = (node: Node): Element | null => {
-    const parent = node.parentElement;
-    if (!parent) return null;
+  return (parent) => {
     let block = blocks.get(parent);
     if (!block) {
       block = parent;
@@ -68,6 +65,14 @@ function textAround(range: Range) {
     }
     return block;
   };
+}
+
+/** Text before, inside and after the range. */
+function textAround(range: Range) {
+  const parts = { before: '', inside: '', after: '' };
+  const walker = readable(range.commonAncestorContainer.getRootNode());
+  const find = blockFinder();
+  const blockOf = (node: Node) => node.parentElement && find(node.parentElement);
   const breaks = (node: Node) => node.nodeName === 'BR' && !node.parentElement?.closest('.textLayer');
 
   // Find the first piece of text in the selection.

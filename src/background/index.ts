@@ -1,6 +1,6 @@
 import type { EngineRequest, PageRequest, PortReply, PortRequest, Request } from '../messages';
 import { readSettings, type Settings } from '../settings';
-import { AUTO_LIMIT, MAX_SELECTION, type Card, type ExplainMode, type LookupReply, type Query } from '../types';
+import { AUTO_LIMIT, MAX_SELECTION, correctedParts, sameMeanings, type Card, type ExplainMode, type LookupReply, type Query } from '../types';
 import { isAllKana, type Piece } from '../spelling';
 import { HaikuError, chat, explain, spell } from './haiku';
 import { readScreen } from './scan';
@@ -44,10 +44,10 @@ async function lookUp(query: Query): Promise<Card | null> {
 
 /** Content scripts run inside web pages, so nothing they send is taken as given. */
 function checked(query: unknown): Query | null {
-  const { text, sentence, offset, whole, alone } = (query ?? {}) as Partial<Query>;
+  const { text, sentence, offset, whole, alone, mine, check } = (query ?? {}) as Partial<Query>;
   if (typeof text !== 'string' || typeof sentence !== 'string' || !Number.isInteger(offset)) return null;
   if (!text.trim() || text.length > MAX_SELECTION || sentence.length > MAX_SELECTION * 2) return null;
-  return { text, sentence, offset: offset as number, whole: whole === true, alone: alone === true };
+  return { text, sentence, offset: offset as number, whole: whole === true, alone: alone === true, mine: mine === true, check: check === true };
 }
 
 function modeFor(card: Card, { apiKey, autoExplain }: Settings): ExplainMode {
@@ -96,6 +96,7 @@ chrome.runtime.onMessage.addListener((message: Request | EngineRequest | PageReq
     if (sender.tab?.id !== undefined) void chrome.tabs.sendMessage(sender.tab.id, passed, message.type === 'scan-event' ? { frameId: 0 } : {}).catch(() => {});
     return;
   }
+  if (message.type === 'is-off') { void currentSettings().then((s) => reply(isOff(sender.tab?.url, s))); return true; }
   if (message.type === 'spell') {
     // Without the spelling the card still works, just less well, so a problem here is not shown.
     spellOut(message.sentence, sender.tab?.url).then(reply, () => reply(null));
@@ -136,7 +137,13 @@ async function answerCard(request: PortRequest, signal: AbortSignal, send: (m: P
   const { query, apiKey, card, key } = await prepare(request);
   const saved = await savedAnswer(key);
   const explanation = saved ?? await explain(apiKey, card, query, signal, (part) => send({ type: 'explanation', explanation: part, done: false }));
-  if (!saved) await saveAnswer(key, explanation);
+  if (!saved) {
+    const { fixed } = explanation;
+    // The better text has other words, so it needs a word list of its own. Without one it is still worth showing.
+    const better = fixed ? await lookUp({ text: fixed, sentence: fixed, offset: 0, check: true }).catch(() => null) : null;
+    if (better?.kind === 'phrase' && card.kind === 'phrase') explanation.fixedParts = sameMeanings(better.parts, correctedParts(card.parts, explanation.words));
+    await saveAnswer(key, explanation);
+  }
   send({ type: 'explanation', explanation, done: true });
 }
 

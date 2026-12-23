@@ -1,10 +1,13 @@
-import type { Candidate, Card, Entry, Gap, KanjiInfo, Part, Query, Sense } from '../types';
+import type { Candidate, Card, Entry, Gap, KanjiInfo, Part, PhraseCard, Query, Sense } from '../types';
 import type { Dictionary } from './dictionary';
 import { VS, deinflect, matchesClass, type Grammar } from './deinflect';
 import { PATTERNS, particleNote, posName } from './grammar';
 import { toHiragana, type Token, type Tokenizer } from './tokenizer';
 
 const KANJI = /\p{Script=Han}/u;
+/** What comes after a person, and what it adds. */
+const PEOPLE: Record<string, string> = { さん: '', さま: 'very polite', 様: 'very polite', ちゃん: 'affectionate', くん: '', 君: '', たち: 'more than one', 達: 'more than one' };
+const FOREIGN = /^[\p{Script=Latin}\p{P}\p{S}\s]+$/u;
 const EDGE = /^[\s\p{P}\p{S}]+|[\s\p{P}\p{S}]+$/gu;
 const MAX_SPAN = 9;
 /** JMdict codes for endings, adverbs, pronouns and the like. */
@@ -29,8 +32,10 @@ export class Engine {
 
   lookup(query: Query): Card | null {
     const lead = query.text.match(/^[\s\p{P}\p{S}]+/u)?.[0].length ?? 0;
-    let text = query.text.replace(EDGE, '');
+    const inner = query.text.replace(EDGE, '');
+    let text = inner;
     if (!text) return null;
+    if (query.check) return this.phrase(query);
     const offset = query.offset + lead;
     const inSentence = query.sentence.startsWith(text, offset);
     const tokens = this.place(inSentence ? query.sentence : text);
@@ -49,9 +54,16 @@ export class Engine {
     } else {
       text = this.wholeWord(text, start, tokens);
     }
-    return this.word(text, token, inSentence && query.sentence !== text) ?? {
-      kind: 'phrase', text, parts: this.parts(this.covering(tokens, start, text)),
-    };
+    return this.word(text, token, inSentence && query.sentence !== text)
+      ?? (text === inner && !query.whole ? this.phrase(query) : { kind: 'phrase', text, parts: this.parts(this.covering(tokens, start, text)) });
+  }
+
+  /** The selection as it is, with its punctuation. */
+  private phrase(query: Query): PhraseCard {
+    const text = query.text.trim();
+    const start = query.offset + query.text.indexOf(text);
+    const tokens = query.sentence.startsWith(text, start) ? this.covering(this.place(query.sentence), start, text) : this.place(text);
+    return { kind: 'phrase', text, parts: this.parts(tokens) };
   }
 
   private place(text: string): Placed[] {
@@ -207,8 +219,21 @@ export class Engine {
         i += 1 + length;
         continue;
       }
+      const polite = this.politeVerb(tokens, i);
+      if (polite) { parts.push(polite.part); i += polite.length; continue; }
+      // 店員さん and 友達たち are one word to a reader.
+      if (token.pos_detail_1 === '接尾' && Object.hasOwn(PEOPLE, token.surface_form) && parts.length && tokens[i - 1]?.pos === '名詞') {
+        const person = parts.at(-1)!;
+        person.text += token.surface_form;
+        person.reading += this.read([token]);
+        if (PEOPLE[token.surface_form]) person.notes.push(PEOPLE[token.surface_form]);
+        i++;
+        continue;
+      }
       const particle = parts.length && !this.pattern(tokens, i) ? particleNote(token) : null;
       const previous = parts.at(-1);
+      const afterForeign = i > 0 && FOREIGN.test(tokens[i - 1].surface_form.trim());
+      if (particle && afterForeign) { parts.push({ text: token.surface_form, reading: toHiragana(token.surface_form), gloss: '', notes: [particle] }); i++; continue; }
       if (particle && previous && tokens[i - 1]?.pos !== '記号') {
         previous.text += token.surface_form;
         previous.reading += toHiragana(token.surface_form);
@@ -219,10 +244,26 @@ export class Engine {
         continue;
       }
       const { part, length } = this.pattern(tokens, i) ?? this.longestWord(tokens, i);
-      parts.push(part);
+      // A word in another language, or a sign that the tokenizer takes for a word. T in Tシャツ is part of a longer one.
+      if (!FOREIGN.test(part.text)) parts.push(part);
       i += length;
     }
     return parts;
+  }
+
+  /** お持ちします and お帰りになる: what I do for you, and what someone I look up to does. */
+  private politeVerb(tokens: Placed[], i: number): { part: Part; length: number } | null {
+    const [first, stem, next] = tokens.slice(i, i + 3);
+    if (first?.pos !== '接頭詞' || !/^[おご御]$/.test(first.surface_form) || !stem || !next || !(stem.pos === '動詞' || stem.pos === '名詞')) return null;
+    const respectful = next.surface_form === 'に' && tokens[i + 3]?.basic_form === 'なる';
+    if (!respectful && !(next.basic_form === 'する' && next.pos === '動詞')) return null;
+    const rest = this.longestWord(tokens, i + (respectful ? 3 : 2));
+    const length = (respectful ? 3 : 2) + rest.length;
+    const gloss = stem.pos === '名詞' ? this.longestWord(tokens, i + 1).part.gloss
+      : this.dictionary.find(stem.basic_form).filter((e) => e.s[0].p.some((p) => p.startsWith('v'))).sort((a, b) => a.f - b.f)[0]?.s[0].g[0] ?? '';
+    const all = tokens.slice(i, i + length);
+    const note = respectful ? `${first.surface_form}〜になる: respectful, they do` : `${first.surface_form}〜する: humble, I do for you`;
+    return { part: { text: all.map((t) => t.surface_form).join(''), reading: this.read(all), gloss, notes: [note, ...rest.part.notes] }, length };
   }
 
   private span(tokens: Placed[], i: number, length: number): string | null {
@@ -244,7 +285,7 @@ export class Engine {
     const read = this.read([counter]);
     const senses = this.dictionary.find(counter.surface_form).filter((e) => e.r.some(([r]) => toHiragana(r) === read)).flatMap((e) => usable(e.s, 0));
     const counts = usual ?? (senses.find((s) => s.p.includes('ctr')) ?? senses.find((s) => s.p.some((p) => p.endsWith('suf'))) ?? senses[0])?.g[0];
-    return { part: { text, reading: this.read(tokens.slice(i, end + 1)), gloss: String(numberIn(number) ?? number), notes: counts ? [counts] : [] }, length: end + 1 - i };
+    return { part: { text, reading: this.read(tokens.slice(i, end + 1)), gloss: number !== '何' ? String(numberIn(number) ?? number) : /^[時月日年分]$/.test(counter.surface_form) ? 'what' : 'how many', notes: counts ? [counts] : [] }, length: end + 1 - i };
   }
 
   /** A grammar pattern such as ことになりました, which only counts after another word. */

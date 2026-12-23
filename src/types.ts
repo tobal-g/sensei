@@ -67,7 +67,16 @@ export interface Query {
   whole?: boolean;
   /** Set when the page does not give the sentence around the text, as in Google Docs. */
   alone?: boolean;
+  /** Set when the text is somewhere the learner can type. It is probably their own, so mistakes in it are pointed out. */
+  mine?: boolean;
+  /** Set when they asked for a check, which is about the whole text even when it is a single word. */
+  check?: boolean;
 }
+
+/** What became of putting a correction in the place of the original. `copied` means it is on the clipboard, ready to be pasted over the selection. */
+export type Replaced = 'replaced' | 'ready' | 'copied' | 'failed';
+/** Puts a corrected text in the place of the one a card is about. */
+export type Replace = (fixed: string) => Promise<Replaced>;
 
 /** Haiku's part of a card. Fields arrive one by one while it writes. */
 export interface Explanation {
@@ -81,11 +90,22 @@ export interface Explanation {
   example?: string;
   exampleEnglish?: string;
   translation?: string;
+  /** For text the learner can edit. `unnatural` is right, but not what people say. */
+  check?: 'right' | 'unnatural' | 'wrong';
+  /** The better text. Always there when `check` is not `right`. */
+  fixed?: string;
+  why?: string;
+  /** The words of the better text, from the dictionary. */
+  fixedParts?: Part[];
 }
 
 /** The word list with Haiku's corrections for this sentence. */
 export const correctedParts = (parts: Part[], words: Explanation['words'] = []): Part[] =>
   parts.map((part, row) => ({ ...part, gloss: words.find((w) => w.row === row && w.text === part.text)?.gloss ?? part.gloss }));
+
+/** Words that were already in another list keep the meaning they have there. */
+export const sameMeanings = (parts: Part[], others: Part[]): Part[] =>
+  parts.map((part) => ({ ...part, gloss: others.find((o) => o.text === part.text)?.gloss ?? part.gloss }));
 
 export interface ChatTurn { role: 'user' | 'assistant'; text: string }
 

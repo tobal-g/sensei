@@ -2,6 +2,12 @@ import http from 'node:http';
 
 const listen = (server) => new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(`http://127.0.0.1:${server.address().port}`)));
 
+/** What Haiku says about the texts that the tests write. */
+const CHECKS = {
+  '泳いでことはありますか？': 'CHECK: wrong\nFIXED: 泳いだことはありますか？\nWHY: 〜たことがある means "have done before", so the verb goes in the past.\nTRANSLATION: Have you ever swum?\nWORDS: -',
+  '私は私の兄と話しました。': 'CHECK: unnatural\nFIXED: 兄と話しました。\nWHY: Japanese leaves out 私は and 私の when it is clear who is meant.\nTRANSLATION: I talked with my older brother.\nWORDS: -',
+};
+
 /**
  * Stands in for Anthropic: answers in the real streaming format and keeps every request for the tests to check.
  * Each group of tests has its own key, so groups can run at the same time.
@@ -18,7 +24,8 @@ export async function fakeAnthropic(words = {}) {
     if (body.system.startsWith('You are a patient') && last.includes('行く')) return 'Yes. ジムに行く fits a single visit: 今日ジムに行く, "I\'m going to the gym today".';
     if (body.system.startsWith('You are a patient')) return `Good question. ジムに通う already means you go often, so 毎日 is optional. \u{1F600}`;
     if (last.includes('PICK')) return 'PICK: 1.2\nMEANING: to go somewhere regularly, as part of your routine\nINSIGHT: ジムに行く is just going to the gym. ジムに通う means you\'re a regular. The place takes に. \u{1F4AA}\nWATCH: 通って can also be read とおって, from 通る "to pass through". ジムに tells you it\'s かよって.\nEXAMPLE: -\nENGLISH: -';
-    if (last.includes('TRANSLATION')) return 'WORDS: 6=to run\nINSIGHT: 〜てみる means doing something to see how it goes. Add たい and you get "I\'d like to try".\nWATCH: カフェをする means running a cafe as a business. To visit one, say カフェに行ってみたい.\nEXAMPLE: この本を読んでみたいです。\nENGLISH: I\'d like to try reading this book.\nTRANSLATION: Next year, I\'d like to move with a friend and try running a new cafe.';
+    if (last.includes('CHECK')) return CHECKS[last.match(/<selected>(.*)<\/selected>/)[1]] ?? 'CHECK: right\nFIXED: -\nWHY: -\nTRANSLATION: This is what it says.\nWORDS: -';
+    if (last.includes('TRANSLATION')) return 'TRANSLATION: Next year, I\'d like to move with a friend and try running a new cafe.\nWORDS: 6=to run';
     return 'INSIGHT: A word for the feeling itself.\nWATCH: -\nEXAMPLE: これは例文です。\nENGLISH: This is an example sentence.';
   };
   const server = http.createServer(async (req, res) => {
@@ -69,21 +76,45 @@ const NOTES = `<!doctype html><html lang="en"><meta charset="utf-8"><title>Notes
 const HOSTILE = `<!doctype html><html><meta charset="utf-8"><style>*{color:red!important;font-size:40px!important;display:block!important;background:lime!important;transform:none} sensei-card{display:none!important}</style><p id="t">引っ越します</p></html>`;
 
 export const DOCS_TEXT = 'ジムに通ってみたい。';
-/** Works like Google Docs where it matters here: text on a canvas, its own selection, typing in a hidden frame, and text handed over on copy. */
-export const DOCS = `<!doctype html><html lang="en"><meta charset="utf-8"><title>Docs</title><style>body{margin:0}</style>
-<div style="height:75px">Toolbar</div>
+/**
+ * Works like Google Docs where it matters here: text on a canvas, its own selection and caret, typing in a hidden frame, and text handed over on copy.
+ * What the keys do and what a copy holds was looked up on the real page. How it takes a paste is what other people report.
+ * `write(text)` puts another text in it, where ▣ is a picture. Set ignoreKeys, ignoreCopy, ignorePaste, losePaste or readOnly for a Docs that has stopped doing that, and slowPaste to a number of milliseconds.
+ */
+export const DOCS = `<!doctype html><html lang="en"><meta charset="utf-8"><title>Docs</title><style>body{margin:0} #docs-menubar div{display:inline-block} .kix-cursor{position:absolute;pointer-events:none} .kix-cursor-caret{height:17.6px;border-left:2px solid #000}</style>
+<div style="height:75px"><div id="docs-menubar"><div id="docs-file-menu">File</div> <div id="docs-insert-menu">Insert</div> <div id="docs-format-menu">Format</div></div></div>
 <div class="kix-appview-editor" style="height:700px;overflow:auto"><div class="kix-page-paginated"><canvas class="kix-canvas-tile-content" width="816" height="1056" style="margin-left:142px"></canvas></div></div>
+<div class="kix-cursor"><div class="kix-cursor-caret"></div><div class="kix-cursor-name">Somebody else</div></div>
+<div class="kix-cursor docs-text-ui-cursor-blink"><div class="kix-cursor-caret"></div></div>
 <iframe class="docs-texteventtarget-iframe" src="about:blank" style="position:absolute;top:-10000px"></iframe>
 <script>
-  const words = '${DOCS_TEXT}', left = 97, size = 14.67, line = 106;
+  const left = 97, size = 14.67, line = 106, row = 24;
   const canvas = document.querySelector('canvas'), pen = canvas.getContext('2d');
   const keyboard = document.querySelector('iframe').contentDocument;
   keyboard.body.innerHTML = '<div contenteditable="true"></div>';
-  window.keys = [];
+  window.keys = []; window.pastes = [];
   keyboard.addEventListener('keydown', (e) => window.keys.push(e.key));
-  let from = 0, to = 0, down = false;
-  const draw = () => { pen.fillStyle = '#fff'; pen.fillRect(0, 0, 816, 1056); pen.fillStyle = '#a8c7fa'; pen.fillRect(left + Math.min(from, to) * size, line - 10, Math.abs(to - from) * size, 20); pen.fillStyle = '#000'; pen.font = size + 'px sans-serif'; [...words].forEach((c, n) => pen.fillText(c, left + n * size, line + 5)); };
-  const at = (e, round) => { const box = canvas.getBoundingClientRect(); return Math.abs(e.clientY - box.top - line) > 20 ? words.length : Math.max(0, Math.min(words.length, round((e.clientX - box.left - left) / size))); };
+  /** Every letter with its look. A line break ends a paragraph. */
+  let letters = [], list = true, from = 0, to = 0, down = false, past = [];
+  const words = () => letters.map((l) => l.c).join('');
+  const clamp = (n) => Math.max(0, Math.min(letters.length, n));
+  const low = () => Math.min(from, to), high = () => Math.max(from, to);
+  const place = (n) => { const lines = words().slice(0, n).split('\\n'); return [left + lines.at(-1).length * size, line + (lines.length - 1) * row]; };
+  const draw = () => {
+    pen.fillStyle = '#fff'; pen.fillRect(0, 0, 816, 1056); pen.font = size + 'px sans-serif';
+    letters.forEach(({ c }, n) => { const [x, y] = place(n); if (n >= low() && n < high()) { pen.fillStyle = '#a8c7fa'; pen.fillRect(x, y - 10, size, 20); } pen.fillStyle = '#000'; pen.fillText(c, x, y + 5); });
+    for (const id of ['docs-insert-menu', 'docs-format-menu']) document.getElementById(id).style.display = window.readOnly ? 'none' : '';
+    const box = canvas.getBoundingClientRect(), [x, y] = place(to), own = document.querySelector('.docs-text-ui-cursor-blink');
+    own.style.cssText = window.readOnly || from !== to ? 'display:none' : 'left:' + (box.left + x) + 'px;top:' + (box.top + y - 9) + 'px';
+  };
+  window.write = (text, { caret = text.length, looks = '', asList = false } = {}) => { letters = [...text].map((c, n) => ({ c, look: looks[n] ?? ' ' })); list = asList; from = to = caret; past = []; draw(); };
+  window.state = () => ({ text: words(), looks: letters.map((l) => l.look).join(''), from, to });
+  window.select = (a, b) => { from = a; to = b; draw(); };
+  const at = (e, round) => {
+    const box = canvas.getBoundingClientRect(), lines = words().split('\\n'), n = Math.max(0, Math.min(lines.length - 1, Math.round((e.clientY - box.top - line) / row)));
+    if (Math.abs(e.clientY - box.top - line - n * row) > 20) return letters.length;
+    return lines.slice(0, n).join('\\n').length + (n ? 1 : 0) + Math.max(0, Math.min(lines[n].length, round((e.clientX - box.left - left) / size)));
+  };
   document.addEventListener('mousedown', (e) => {
     if (!e.target.closest('.kix-appview-editor')) return;
     e.preventDefault(); keyboard.body.firstChild.focus(); down = true;
@@ -93,14 +124,46 @@ export const DOCS = `<!doctype html><html lang="en"><meta charset="utf-8"><title
   });
   document.addEventListener('mousemove', (e) => { if (down) { to = at(e, Math.round); draw(); } });
   document.addEventListener('mouseup', () => { down = false; });
-  keyboard.addEventListener('copy', (e) => {
-    const text = words.slice(Math.min(from, to), Math.max(from, to));
-    if (!text) return;
-    e.preventDefault();
-    e.clipboardData.setData('text/plain', '* ' + text);
-    e.clipboardData.setData('text/html', '<meta charset="utf-8"><b id="docs-internal-guid-1"><ul><li><p><span>' + text + '</span></p></li></ul></b>');
+
+  const isMac = /Mac/.test(navigator.userAgent);
+  // From the start of a paragraph the way up is the whole paragraph before it, and from its end the way down is the whole next one.
+  const up = (n) => (n > 1 ? words().lastIndexOf('\\n', n - 2) + 1 : 0);
+  const under = (n) => { const end = words().indexOf('\\n', words()[n] === '\\n' ? n + 1 : n); return end < 0 ? letters.length : end; };
+  const put = (text) => { past.push([letters, from, to]); const look = letters[low()]?.look ?? letters[low() - 1]?.look ?? ' '; letters = [...letters.slice(0, low()), ...[...text].map((c) => ({ c, look })), ...letters.slice(high())]; from = to = low() + text.length; draw(); };
+  keyboard.addEventListener('keydown', (e) => {
+    if (window.ignoreKeys && !e.isTrusted) return;
+    const step = { 37: -1, 39: 1 }[e.keyCode], jump = { 38: up, 40: under }[e.keyCode];
+    const paragraph = e.shiftKey && !e.metaKey && (isMac ? e.altKey && !e.ctrlKey : e.ctrlKey && !e.altKey);
+    if (step && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      if (e.shiftKey) to = clamp(to + step); else from = to = from === to ? clamp(to + step) : step < 0 ? low() : high();
+    } else if (jump && paragraph) to = jump(to);
+    else if (e.keyCode === 90 && (isMac ? e.metaKey : e.ctrlKey) && past.length) [letters, from, to] = past.pop();
+    else return;
+    e.preventDefault(); draw();
   });
-  draw();
+  keyboard.addEventListener('beforeinput', (e) => { if (window.readOnly) return; const text = e.inputType === 'insertParagraph' ? '\\n' : e.data; if (text) { e.preventDefault(); put(text); } });
+  keyboard.addEventListener('copy', (e) => {
+    const text = words().slice(low(), high());
+    if (!text || window.ignoreCopy) return;
+    e.preventDefault();
+    const spans = (n, part) => { let html = '', look; for (const { c, look: l } of letters.slice(n, n + part.length)) { if (l !== look) html += (look === undefined ? '' : '</span>') + '<span style="font-weight:' + (l === 'b' ? 700 : 400) + '">'; look = l; html += c; } return html + (part ? '</span>' : ''); };
+    // The end of a paragraph by itself is copied as a space. Together with text, the last line always gets an end too.
+    const many = text.includes('\\n'), parts = text.replace(/\\n$/, '').split('\\n');
+    let n = low();
+    const blocks = parts.map((part) => { const inside = spans(n, part); n += part.length + 1; return !part ? '<br />' : list ? '<li><p>' + inside + '</p></li>' : many ? '<p dir="ltr">' + inside + '</p>' : inside; }).join('');
+    const hand = (type, value, picture) => e.clipboardData.setData(type, value.replaceAll('\u25A3', picture));
+    hand('text/plain', text === '\\n' ? ' ' : parts.map((part) => (list && part ? '* ' : '') + part).join('\\n') + (many ? '\\n' : ''), '');
+    hand('text/html', '<meta charset="utf-8"><b id="docs-internal-guid-1">' + (text === '\\n' ? '<span>&nbsp;</span>' : list ? '<ul>' + blocks + '</ul>' : blocks) + '</b>' + (many && text !== '\\n' ? '<br class="Apple-interchange-newline">' : ''), '<img alt="">');
+  });
+  keyboard.addEventListener('paste', (e) => {
+    const text = e.clipboardData.getData('text/plain');
+    window.pastes.push({ text, real: e.isTrusted });
+    if (window.readOnly || (window.ignorePaste && !e.isTrusted)) return;
+    e.preventDefault();
+    const arrive = () => put(window.losePaste ? '' : text);
+    if (window.slowPaste) setTimeout(arrive, window.slowPaste); else arrive();
+  });
+  write('${DOCS_TEXT}', { caret: 0, asList: true });
 </script></html>`;
 
 export async function site() {

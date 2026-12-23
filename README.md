@@ -1,14 +1,15 @@
 # Sensei
 
-A personal Chrome extension for learning Japanese. Select a kanji, a word or a sentence, also in manga and other pictures, and a card explains it: what it means, how it is built, and one example. The English stays hidden until you ask for it.
+A personal Chrome extension for learning Japanese. Select a kanji or a word, also in manga and other pictures, and a card explains it. Select a sentence and you get its translation. Write Japanese yourself, and your mistakes are marked and explained.
 
 ## How it works
 
 1. **The dictionary answers first.** It is part of the extension, so the card appears at once and works offline.
-2. **Claude Haiku fills the gaps.** It is asked only when a word has several meanings, could be more than one word, or has no example, and for phrases and sentences. There it also checks the word list and corrects meanings that do not fit.
-3. **Answers are saved.** Selecting the same thing again is instant and costs nothing.
-4. **Pictures are read on your Mac.** Hold Option and the text in manga, picture books and scanned pages can be clicked and selected, both vertical and horizontal. Furigana is skipped.
-5. **The box at the bottom of every card** is for follow-up questions. Chats are saved too, and are there when you look the same thing up again.
+2. **Claude Haiku fills the gaps.** It is asked only when a word has several meanings, could be more than one word, or has no example, and for sentences. It translates a sentence, and the words in it show their meaning when you point at them.
+3. **Your own Japanese is checked.** That happens wherever you can type. What is wrong is crossed out with the right text beside it, and one line says why. A word you do not know yet can be written in another language.
+4. **Answers are saved.** Selecting the same thing again is instant and costs nothing.
+5. **Pictures are read on your Mac.** Hold Option and the text in manga, picture books and scanned pages can be clicked and selected, both vertical and horizontal. Furigana is skipped.
+6. **The box at the bottom of every card** is for follow-up questions. Chats are saved too, and are there when you look the same thing up again.
 
 ## Install on a Mac
 
@@ -41,6 +42,9 @@ To update, replace the files in the same folder and press the reload arrow on `c
 | --- | --- |
 | Look something up | Select it, or double-click a word |
 | Look something up in Google Docs | Drag over it with the mouse. Select the whole phrase for the best answer. A double-click there selects one character, so it shows a single kanji |
+| Check what you are writing | Tap Option while you type. It checks the sentence the cursor is in, or what is selected. Selecting a sentence with the mouse does the same |
+| See what a word in a sentence means | Point at it in the card. Click it to keep it open |
+| Put the correction in your text | Click **Replace in my text**. Cmd+Z brings yours back. With several corrections, press it more than once |
 | Close the card | Press Escape or click elsewhere. Once you have started typing or chatting, clicking elsewhere keeps the card open |
 | Read text in a picture | Hold Option. Click a word, or drag over a phrase. The card stays when you let go |
 | Keep reading pictures | Tap Option once. New pages are read as you turn them. Tap it again, or press Escape, to stop. The toolbar button can start it too |
@@ -52,10 +56,10 @@ To update, replace the files in the same folder and press the reload arrow on `c
 ## Privacy
 
 - Dictionary lookups never leave your Mac.
-- When Haiku is needed, the selected text and its sentence go to Anthropic, along with any chat about that card. Nothing else about the page is sent, such as its address.
+- When Haiku is needed, the selected text and its sentence go to Anthropic. When you tap Option while typing, that is the sentence the cursor is in. Any chat about that card is sent too. Nothing else about the page is sent, such as its address.
 - Pictures never leave your Mac. A picture of the visible page is taken only while you read pictures, and is kept in memory only.
 - Text printed only in kana, as in children's books, is hard to split into words. When you point at such a sentence in a picture, Haiku gets that sentence to work out its words and their normal spelling.
-- Text over 100 characters is sent only after a click. Automatic requests can be turned off in the settings.
+- Text over 100 characters is sent only when you press the button on the card, or tap Option on it while typing. Automatic requests can be turned off in the settings.
 - The API key is stored unencrypted in your Chrome profile. Web pages cannot read it. Use a separate key with a low spending limit.
 - Saved answers and chats stay in your Chrome profile and can be deleted in the settings.
 
@@ -63,9 +67,10 @@ To update, replace the files in the same folder and press the reload arrow on `c
 
 - Reading pictures makes mistakes, mostly with handwriting, sound effects, decorated titles and very small text. Zooming in helps. If a card looks odd, compare its title with the page.
 - The first picture after starting Chrome takes a few seconds, because the reader has to load. After that, a new page usually takes a couple of seconds, and a page it has just read is instant.
-- Option does nothing special while you type in a text field, so accents still work.
+- The check can miss a mistake or see one that is not there. Ask in the box when a correction looks odd.
+- Only a short tap of Option checks your writing. Holding it, or typing an accent with it, does nothing special.
 - Chrome's own PDF viewer does not let extensions see the selection. Use the included reader.
-- Google Docs draws its text as a picture and only hands over what you selected, not the sentence around it. For a single word, the card shows the likely meaning. This relies on how Google Docs works today, so a change by Google could break it. If it does, paste the text into the toolbar popup.
+- Google Docs draws its text as a picture and only hands over what you selected, not the sentence around it. For a single word, the card shows the likely meaning. This relies on how Google Docs works today, so a change by Google could break it. If it does, paste the text into the toolbar popup. A correction that Docs does not take is copied, so Cmd+V puts it in. Bold or colored words between two corrections lose their look.
 - Other sites that draw their text as a picture do not share the selection. Hold Option there.
 - Chrome does not allow extensions on its own pages or in the Chrome Web Store.
 

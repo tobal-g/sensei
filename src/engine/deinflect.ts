@@ -100,6 +100,11 @@ add('させる', 'する', V1, VS, 'causative');
 add('できる', 'する', V1, VS, 'potential');
 add('出来る', 'する', V1, VS, 'potential');
 
+// A few polite verbs have い before ます where others have り.
+for (const stem of ['いらっしゃ', 'おっしゃ', '仰', 'くださ', '下さ', 'なさ', 'ござ']) {
+  for (const [ending, form] of [['ます', 'polite'], ['ました', 'polite past'], ['ません', 'polite negative'], ['ませんでした', 'polite past negative'], ['まして', 'polite て']]) add(`${stem}い${ending}`, `${stem}る`, 0, V5, form);
+}
+
 // Negatives behave like い-adjectives.
 add('なければならない', 'ない', ADJ, ADJ, undefined, g('なければならない', 'have to'));
 add('なければなりません', 'ない', 0, ADJ, undefined, g('なければならない', 'have to'));
@@ -107,7 +112,9 @@ add('なければいけない', 'ない', ADJ, ADJ, undefined, g('なければ�
 add('なければいけません', 'ない', 0, ADJ, undefined, g('なければいけない', 'have to'));
 add('なくてはいけない', 'ない', ADJ, ADJ, undefined, g('なくてはいけない', 'have to'));
 add('なくてはならない', 'ない', ADJ, ADJ, undefined, g('なくてはならない', 'have to'));
+for (const short of ['なきゃ', 'なくちゃ', 'ないと']) for (const rest of ['いけない', 'ならない', 'だめ', 'いけません', 'なりません']) add(short + rest, 'ない', 0, ADJ, undefined, g(short + rest, 'have to'));
 add('なきゃ', 'ない', 0, ADJ, undefined, g('なきゃ', 'casual, have to'));
+add('なくちゃ', 'ない', 0, ADJ, undefined, g('なくちゃ', 'casual, have to'));
 add('なくてもいい', 'ない', ADJ, ADJ, undefined, g('なくてもいい', 'don\'t have to'));
 add('ないで', 'ない', TE, ADJ, undefined, g('ないで', 'without doing; don\'t'));
 // い-adjectives.

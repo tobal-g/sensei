@@ -39,7 +39,32 @@ export function watchKey(tell: (event: ScanEvent) => void) {
   addEventListener('blur', () => { if (pressed !== null) cancel(); });
 }
 
-function isTyping(event: Event): boolean {
+/** Hears a tap of the key where `counts` says so, for text that is being typed. Holding it, or pressing it with another key, types accents and moves by word. */
+export function tapListener(counts: (event: KeyboardEvent) => boolean, tap: () => void): (target: Window) => void {
+  let pressed: number | null = null;
+  const cancel = () => { pressed = null; };
+  const heard: Record<string, (event: never) => void> = {
+    keydown: (event: KeyboardEvent) => {
+      if (event.repeat) return;
+      const alone = event.key === 'Alt' && !event.ctrlKey && !event.metaKey && !event.shiftKey;
+      // A Japanese keyboard is still working on a word while it is composing.
+      pressed = event.isTrusted && alone && !event.isComposing && counts(event) ? event.timeStamp : null;
+    },
+    keyup: (event: KeyboardEvent) => {
+      if (event.key !== 'Alt' || pressed === null) return;
+      const quick = event.timeStamp - pressed < TAP;
+      cancel();
+      if (quick) tap();
+    },
+    pointerdown: cancel,
+    blur: cancel,
+  };
+  // Adding the same listener again does nothing, so this can be called for a window that may have been heard before.
+  return (target) => { for (const [type, listener] of Object.entries(heard)) target.addEventListener(type, listener as EventListener, true); };
+}
+
+/** Whether an event is about a field to type in, or the card. */
+export function isTyping(event: Event): boolean {
   const target = event.composedPath()[0];
   return target instanceof HTMLElement && (target.isContentEditable || target.matches('textarea, select, sensei-card, input:not([type=button], [type=checkbox], [type=radio], [type=range], [type=submit])'));
 }

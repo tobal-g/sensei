@@ -2,10 +2,13 @@
   --ink: #1b1d22; --soft: #626873; --line: #e3e5ea; --paper: #ffffff; --shade: #f3f4f7; --ai: #27408b;
   box-sizing: border-box; color: var(--ink); background: var(--paper);
   font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Noto Sans", sans-serif;
+  --out: #b23c2c; --new: #1b7a43;
   text-align: left; overflow-wrap: anywhere; -webkit-font-smoothing: antialiased;
+  /* A page that is light keeps its scrollbars light, also inside a dark card. */
+  color-scheme: light; scrollbar-color: color-mix(in srgb, var(--soft) 55%, transparent) transparent;
 }
 @media (prefers-color-scheme: dark) {
-  .card { --ink: #ececef; --soft: #a0a5b0; --line: #373a42; --paper: #1f2126; --shade: #2a2d34; --ai: #a9bcf5; }
+  .card { color-scheme: dark; --out: #ee9a8d; --new: #8fd6a8; --ink: #ececef; --soft: #a0a5b0; --line: #373a42; --paper: #1f2126; --shade: #2a2d34; --ai: #a9bcf5; }
 }
 .card *, .card *::before, .card *::after { box-sizing: border-box; }
 .card p, .card ol { margin: 0; }
@@ -14,12 +17,25 @@
 .card header { display: flex; align-items: flex-start; gap: 12px; }
 .card .title { flex: 1; min-width: 0; line-height: 1.35; }
 .card .headword[lang="ja"] { font: 600 24px/1.35 "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif CJK JP", "Noto Serif JP", serif; margin-right: 10px; }
-.card .headword.long[lang="ja"] { font-size: 16px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; margin: 0; }
 .card .reading { color: var(--soft); font-size: 14px; }
 .card .close { flex: none; width: 24px; height: 24px; margin: 2px -6px 0 0; padding: 0; border: 0; border-radius: 6px; background: none; position: relative; cursor: pointer; }
 .card .close::before, .card .close::after { content: ""; position: absolute; left: 6px; top: 11px; width: 12px; height: 1.5px; background: var(--soft); transform: rotate(45deg); }
 .card .close::after { transform: rotate(-45deg); }
 .card .close:hover { background: var(--shade); }
+
+.card .sentence { font-size: 19px; line-height: 1.6; }
+.card .touch { border-radius: 4px; cursor: pointer; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.card .touch:hover { background: color-mix(in srgb, var(--ai) 12%, transparent); }
+.card .touch.open { background: color-mix(in srgb, var(--ai) 26%, transparent); }
+.card .touch:focus-visible { outline: 2px solid var(--ai); outline-offset: 1px; }
+/* What is wrong and what is right differ in more than their colour. */
+.card del { color: var(--out); text-decoration: line-through 1.5px; }
+.card ins { color: var(--new); font-weight: 700; text-decoration: none; }
+.card .word:not(:empty) { background: var(--shade); border-radius: 8px; padding: 6px 10px; margin: 6px 0 8px; }
+.card .translation { font-size: 15px; margin-top: 4px; }
+.card .fine { color: var(--new); font-size: 13px; margin-top: 6px; }
+.card .usual { margin-top: 10px; }
+.card .actions { color: var(--soft); font-size: 13px; margin-top: 8px; }
 
 .card .kind { color: var(--soft); font-size: 13px; margin: 2px 0 10px; }
 .card .row { margin-top: 8px; }

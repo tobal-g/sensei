@@ -4,6 +4,8 @@ import type { Box, ChatTurn, Explanation, Query, ScannedText } from './types';
 export type Request =
   | { to: 'background'; type: 'warm' }
   | { to: 'background'; type: 'lookup'; query: Query }
+  /** Whether Sensei is turned off for this site. */
+  | { to: 'background'; type: 'is-off' }
   | { to: 'background'; type: 'spell'; sentence: string }
   /** From a frame inside the page. The page itself does the reading. */
   | { to: 'background'; type: 'scan-event'; event: ScanEvent }

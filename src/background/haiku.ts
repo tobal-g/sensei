@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import type { Card, ChatTurn, Explanation, Query } from '../types';
 import { readSpelling, type Piece } from '../spelling';
-import { CARD_SYSTEM, SPELL_SYSTEM, cardPrompt, chatSystem, parseCard, withoutEmoji } from './prompts';
+import { SPELL_SYSTEM, cardPrompt, chatSystem, parseCard, systemFor, withoutEmoji } from './prompts';
 
 declare const __API_BASE__: string;
 
@@ -51,12 +51,17 @@ function readable(error: unknown): unknown {
 }
 
 export async function explain(apiKey: string, card: Card, query: Query, signal: AbortSignal, onPart: (e: Explanation) => void): Promise<Explanation> {
-  const text = await stream(apiKey, CARD_SYSTEM, [{ role: 'user', content: cardPrompt(card, query) }], signal, (soFar) => onPart(parseCard(soFar, card)),
-    // A sentence has every word to check. The word list is already on screen, so a moment longer is fine.
-    card.kind === 'phrase' ? 'medium' : 'low');
-  const explanation = parseCard(text, card);
-  if (!explanation.insight && !explanation.meaning) throw new HaikuError('Haiku\'s answer did not make sense. Try again.');
-  return explanation;
+  const isCheck = card.kind === 'phrase' && query.mine;
+  for (let attempt = 1; ; attempt++) {
+    const text = await stream(apiKey, systemFor(card, query), [{ role: 'user', content: cardPrompt(card, query) }], signal, (soFar) => onPart(parseCard(soFar, card, query)),
+      // A sentence has every word to check, and a wrong correction is worse than a slow one.
+      card.kind === 'phrase' ? 'medium' : 'low');
+    // Only a line that has ended counts for some of the labels, and now the last one has.
+    const explanation = parseCard(`${text}\n`, card, query);
+    // Saying that something is wrong without saying what helps nobody.
+    if (isCheck ? explanation.check === 'right' || explanation.fixed : explanation.insight || explanation.meaning || explanation.translation) return explanation;
+    if (!isCheck || attempt === 2) throw new HaikuError('Haiku\'s answer did not make sense. Try again.');
+  }
 }
 
 export async function chat(apiKey: string, card: Card, query: Query, explanation: Explanation | undefined, turns: ChatTurn[], signal: AbortSignal, onText: (text: string) => void): Promise<string> {

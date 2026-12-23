@@ -1,4 +1,6 @@
 .card { padding: 14px 16px 12px; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 32px rgb(15 20 35 / .18), 0 2px 6px rgb(15 20 35 / .08); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+/* A sentence can be long, so it scrolls away with the rest. */
+.card header.passage { position: static; }
 /* The close button and the question box reach the card's edges, so text scrolls under them and not beside them. */
 .card header { position: sticky; top: -14px; z-index: 1; margin-top: -14px; padding-top: 14px; background: var(--paper); }
 .card .ask { bottom: -12px; margin-bottom: -12px; padding-bottom: 12px; }

@@ -17,12 +17,14 @@ let timer: number | undefined;
 
 async function lookUp() {
   const text = $<HTMLInputElement>('text').value.trim();
+  // Typed here, so it may well be their own Japanese.
+  const query = { text, sentence: text, offset: 0, mine: true };
   const turn = ++latest;
   const reply = text && /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text)
-    ? await chrome.runtime.sendMessage<Request, LookupReply | null>({ to: 'background', type: 'lookup', query: { text, sentence: text, offset: 0 } }) : null;
+    ? await chrome.runtime.sendMessage<Request, LookupReply | null>({ to: 'background', type: 'lookup', query }) : null;
   if (turn !== latest) return;
   view?.destroy();
-  view = reply ? new CardView({ text, sentence: text, offset: 0 }, reply, { settle: SETTLE }) : undefined;
+  view = reply ? new CardView(query, reply, { settle: SETTLE }) : undefined;
   if (view) $('card').append(view.element);
 }
 $('text').addEventListener('input', (event) => {

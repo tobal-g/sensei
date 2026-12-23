@@ -9,6 +9,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { WORDS, pictureChecks } from './pictures.mjs';
 import { DOCS, DOCS_TEXT, fakeAnthropic, site } from './servers.mjs';
+import { docsTypingChecks } from './docs-typing.mjs';
+import { typingChecks } from './typing.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const realDocs = process.argv.includes('--google-docs');
@@ -138,9 +140,9 @@ async function docsChecks({ context, page, account, check }) {
   await check('Google Docs: a phrase', async () => {
     await page.evaluate(() => navigator.clipboard.writeText('mine'));
     await drag('ジムに通ってみたい');
-    await card(page).locator('.parts').waitFor({ timeout: 15000 });
-    const shown = await text(page);
-    for (const part of ['ジムに', 'gym (to, at, in)', '通ってみたい', 'てみる: try doing']) assert.ok(shown.includes(part), `missing "${part}" in:\n${shown}`);
+    await card(page).locator('.sentence').waitFor({ timeout: 15000 });
+    await card(page).getByText('通ってみたい', { exact: true }).hover();
+    await card(page).getByText('てみる: try doing').waitFor();
     assert.ok((await card(page).boundingBox()).y > y + 8, 'the card must not cover the selection');
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'mine', 'the clipboard must stay as it was');
     await finished(page);
@@ -267,20 +269,52 @@ group('cards', { saveKey: false }, async ({ context, page, home, key, account, c
     assert.equal(account.requests.length, 1);
   });
 
-  await check('a sentence: breakdown first, translation only on request', async () => {
+  await check('a sentence they read: only a translation, and words that can be pointed at', async () => {
     await select(page, '#s1', '来年、友達と引っ越して、新しいカフェをしてみたいです');
-    await card(page).locator('.parts').waitFor();
+    await card(page).getByText('Translating').waitFor();
     await finished(page);
-    const shown = await text(page);
-    for (const part of ['友達と', 'friend (with, and)', 'café (object)', 'to run (てみる: try doing', 'Watch out: カフェをする means running a cafe', 'Show translation']) assert.ok(shown.includes(part), `missing "${part}" in:\n${shown}`);
-    assert.doesNotMatch(shown, /Next year, I'd like/);
+    assert.equal((await text(page)).replace(/\s+/g, ' '), "来年、友達と引っ越して、新しいカフェをしてみたいです Next year, I'd like to move with a friend and try running a new cafe.");
     await snap(page, '3-sentence');
-    assert.match(account.requests.at(-1).body.messages[0].content, /Word list\n1\. 来年: next year\n[^]*6\. してみたいです: to do \(てみる/);
-    assert.deepEqual(account.requests.at(-1).body.output_config, { effort: 'medium' });
-    await card(page).getByText('Show translation').click();
-    assert.match(await text(page), /Next year, I'd like to move with a friend/);
+    const { body } = account.requests.at(-1);
+    assert.match(body.messages[0].content, /Word list\n1\. 来年: next year\n[^]*6\. してみたいです: to do \(てみる[^]*Write: TRANSLATION, WORDS$/);
+    assert.deepEqual(body.output_config, { effort: 'medium' });
+    await card(page).getByText('友達と', { exact: true }).hover();
+    await card(page).getByText('friend (with, and)').waitFor();
+    assert.match(await text(page), /ともだちと/);
+    await card(page).getByText('してみたいです', { exact: true }).click();
+    await card(page).getByText('to run (てみる: try doing').waitFor();
+    await card(page).getByText('カフェを', { exact: true }).hover();
+    await page.waitForTimeout(200);
+    assert.match(await text(page), /to run \(てみる/, 'a click keeps the word open');
+    await snap(page, '3-sentence-word');
   });
+
+  const popup = await context.newPage();
+  await popup.goto(`${home}popup.html`);
+  const write = async (words) => { await popup.fill('#text', words); await popup.locator('.card .sentence', { hasText: words.slice(0, 3) }).waitFor(); await popup.waitForFunction(() => document.querySelector('.card .translation') && !document.querySelector('.card .working')); return (await popup.locator('.card').innerText()).replace(/\s+/g, ' '); };
+  await check('a sentence they wrote: the mistake is marked and explained', async () => {
+    assert.equal(await write('泳いでことはありますか？'), '泳いでだことはありますか？ Have you ever swum? 〜たことがある means "have done before", so the verb goes in the past. Copy');
+    assert.deepEqual([await popup.locator('.card del').innerText(), await popup.locator('.card ins').innerText()], ['で', 'だ']);
+    await popup.locator('.card .touch', { hasText: '泳い' }).hover();
+    await popup.locator('.card').getByText('to swim (past)').waitFor();
+    await snap(popup, '10-wrong');
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await popup.locator('.card').getByText('Copy').click();
+    await popup.locator('.card').getByText('Copied').waitFor();
+    assert.equal(await popup.evaluate(() => navigator.clipboard.readText()), '泳いだことはありますか？');
+  });
+  await check('a sentence that is right, and one that people say in another way', async () => {
+    assert.equal(await write('公園で友達と遊びました。'), '公園で友達と遊びました。 This is what it says. Nothing to fix');
+    await snap(popup, '11-right');
+    assert.equal(await write('私は私の兄と話しました。'), '私は私の兄と話しました。 I talked with my older brother. Correct, but people usually say: 兄と話しました。 Japanese leaves out 私は and 私の when it is clear who is meant. Copy');
+    await popup.emulateMedia({ colorScheme: 'dark' });
+    await snap(popup, '12-unnatural-dark');
+  });
+  await popup.close();
 }),
+
+group('typing', { saveKey: true }, (tools) => typingChecks({ ...tools, web, card, select, snap })),
+group('docs-typing', { saveKey: true }, docsTypingChecks),
 
 group('chat', { saveKey: true }, async ({ page, account, check }) => {
   await check('chat: asks, streams, sends with Enter, and keeps page shortcuts out of it', async () => {
@@ -365,13 +399,13 @@ group('chat', { saveKey: true }, async ({ page, account, check }) => {
     await card(page).getByText('Anthropic says: Your credit balance is too low').waitFor();
     account.state.fail = null;
     await card(page).getByText('Try again').click();
-    await card(page).getByText('Key insight:').waitFor();
+    await card(page).locator('.translation').waitFor();
   });
 
   await check('closing early stops the request and saves nothing', async () => {
     account.state.delay = 120;
     await select(page, '#s3', '友達の家の近くに');
-    await card(page).getByText('Key insight:').waitFor();
+    await card(page).locator('.translation').waitFor();
     await page.keyboard.press('Escape');
     await page.waitForTimeout(300);
     account.state.delay = 5;
@@ -418,7 +452,7 @@ group('pages', { saveKey: true }, async ({ context, page, home, account, setSett
   await check('a long passage waits for a click', async () => {
     const before = account.requests.length;
     await select(page, '#long', '日本語の勉強は楽しいですが、漢字を覚えるのは大変です。'.repeat(5));
-    await card(page).getByText('Explain this passage').waitFor();
+    await card(page).getByText('Translate this text').waitFor();
     await page.waitForTimeout(700);
     assert.equal(account.requests.length, before);
   });
