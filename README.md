@@ -122,3 +122,7 @@ Ollama has to allow Sensei first. The settings show the command.
 Dictionary data comes from [JMdict and KANJIDIC2](https://www.edrdg.org/), the property of the [Electronic Dictionary Research and Development Group](https://www.edrdg.org/edrdg/licence.html), used under the group's licence. Example sentences come from the [Tatoeba project](https://tatoeba.org) (CC BY 2.0 FR). Words are split with [kuromoji.js](https://github.com/takuyaa/kuromoji.js), and PDFs are drawn with [PDF.js](https://mozilla.github.io/pdf.js/).
 
 Text in pictures is found with PP-OCRv6 from [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) and read with [CharSpot](https://huggingface.co/muscgab/manga-ocr-charspot), both under the Apache License 2.0. They run in [ONNX Runtime Web](https://onnxruntime.ai) (MIT).
+
+## Licence
+
+Sensei's own code is under the [MIT licence](LICENSE). The dictionaries, models and libraries that the build adds keep their own licences. JMdict and KANJIDIC2 are under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
