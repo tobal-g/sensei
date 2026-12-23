@@ -1,6 +1,6 @@
 import { correctedParts, type Card, type Explanation, type Query } from '../types';
 import { keep, partOf, shared } from '../diff';
-import { EMOJI, withoutEmoji } from '../emoji';
+import { EMOJI, withoutBold, withoutEmoji } from '../emoji';
 
 /** Raise this when the prompts change in a way that should replace saved answers. */
 export const PROMPT_VERSION = 4;
@@ -135,12 +135,12 @@ Example for やまのうえで おにぎりをたべました。
 
 export const systemFor = (card: Card, query: Query): string => (card.kind !== 'phrase' ? CARD_SYSTEM : query.mine ? CHECK_SYSTEM : TRANSLATE_SYSTEM);
 
-/** What Haiku is asked for one card. */
+/** What the AI is asked for one card. */
 export function cardPrompt(card: Card, query: Query): string {
   if (card.kind === 'phrase') {
     return `${context(card.text, query)}\n\n${wordList(card)}\n\nWrite: ${query.mine ? 'CHECK, FIXED, WHY, ' : ''}TRANSLATION, WORDS`;
   }
-  if (card.kind === 'kanji') throw new Error('Kanji cards are complete without Haiku');
+  if (card.kind === 'kanji') throw new Error('Kanji cards are complete without the AI');
   if (card.gap === 'no-example') {
     // This answer is saved for the word and reused everywhere, so it must not depend on the sentence.
     return `<selected>${card.candidates[0].lemma}</selected>\n\nDictionary\n${meanings(card)}\n\nExplain the word itself, not a particular sentence.\nWrite: INSIGHT, WATCH, EXAMPLE, ENGLISH`;
@@ -201,9 +201,9 @@ const FIELDS = { MEANING: 'meaning', FIXED: 'fixed', WHY: 'why', INSIGHT: 'insig
 export function parseCard(text: string, card: Card, query?: Query): Explanation {
   const result: Explanation = {};
   let field: keyof typeof FIELDS | null = null;
-  const lines = text.split('\n');
+  const lines = (card.text.includes('*') ? text : withoutBold(text)).split('\n');
   for (const [n, line] of lines.entries()) {
-    const label = line.match(/^\s*(PICK|CHECK|WORDS|MEANING|FIXED|WHY|INSIGHT|WATCH|EXAMPLE|ENGLISH|TRANSLATION)\s*:\s*(.*)$/);
+    const label = line.match(/^[\s#>-]*(PICK|CHECK|WORDS|MEANING|FIXED|WHY|INSIGHT|WATCH|EXAMPLE|ENGLISH|TRANSLATION)\s*[:：]\s*(.*)$/);
     if (label?.[1] === 'PICK') {
       field = null;
       const [c, s] = (label[2].match(/^(\d+)\.(\d+)/)?.slice(1) ?? []).map((n) => Number(n) - 1);
@@ -223,7 +223,7 @@ export function parseCard(text: string, card: Card, query?: Query): Explanation 
     } else if (label) {
       field = label[1] as keyof typeof FIELDS;
       result[FIELDS[field]] = label[2];
-    } else if (field && line.trim() && !/^[A-Z]{1,11}$/.test(line.trim())) {
+    } else if (field && line.trim() && !/^([#>-]*\s*[A-Z]{1,11}|`{1,3}\w*)$/.test(line.trim())) {
       result[FIELDS[field]] += ` ${line.trim()}`;
     }
   }
@@ -251,7 +251,7 @@ function correction(fixed: string, text: string, query?: Query): string {
   let own = fixed.trim();
   const start = query ? query.sentence.indexOf(text, query.offset) : -1;
   const around = query && start >= 0 ? query.sentence.length - text.length : 0;
-  // When only a part was selected, Haiku may still write out the whole sentence, and that would put the rest in twice.
+  // When only a part was selected, the AI may still write out the whole sentence, and that would put the rest in twice.
   if (around && (shared(query!.sentence, own) - shared(text, own)) * 2 > around) own = partOf(query!.sentence, start, start + text.length, own);
   // The full stop behind the selection is still there.
   if (query && start >= 0 && query.sentence.slice(start + text.length).trim() && !END_MARK.test(text)) own = own.replace(END_MARK, '');

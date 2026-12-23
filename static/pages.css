@@ -27,7 +27,24 @@ a { color: var(--ai); }
 .options section { border-top: 1px solid var(--line); margin-top: 28px; padding-top: 22px; }
 .options .hint, .options footer { color: var(--soft); font-size: 13px; }
 .options form { display: flex; gap: 8px; margin: 10px 0; }
-.options #key { flex: 1; min-width: 0; }
+.options form input { flex: 1; min-width: 0; }
+.options .service { border: 1px solid var(--line); border-bottom-width: 0; padding: 0 14px; }
+.options .service:first-child { border-radius: 10px 10px 0 0; }
+.options .service:last-child { border-radius: 0 0 10px 10px; border-bottom-width: 1px; }
+.options #services { margin: 12px 0; }
+.options .service > label { display: flex; align-items: baseline; gap: 8px; padding: 10px 0; cursor: pointer; }
+.options .service > label input { margin: 0; align-self: center; }
+.options .service > label b { white-space: nowrap; }
+.options .service > label span { color: var(--soft); font-size: 13px; }
+.options .service > label .used { margin-left: auto; color: var(--ai); white-space: nowrap; }
+.options .service .setup { padding: 0 0 12px 21px; }
+.options .service .setup > :last-child { margin-bottom: 0; }
+.options .service form { flex-wrap: wrap; margin: 0 0 8px; }
+.options #address { flex-basis: 100%; }
+.options .service [role="status"]:empty { display: none; }
+.options .main { color: var(--paper); background: var(--ink); border-color: var(--ink); }
+.options .link { color: var(--ai); background: none; border: 0; padding: 0; text-decoration: underline; }
+.options code { font-size: 12px; background: var(--shade); border-radius: 5px; padding: 2px 5px; overflow-wrap: anywhere; }
 .options ul { padding: 0; margin: 0 0 8px; list-style: none; }
 .options li { display: flex; align-items: center; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .options footer { margin-top: 40px; }

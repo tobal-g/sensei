@@ -12,7 +12,7 @@ import { readTyped, type Typed } from './typing';
 const WIDTH = 372;
 const GAP = 10;
 const MARGIN = 8;
-/** Haiku starts only when the selection has stayed the same this long. */
+/** The AI starts only when the selection has stayed the same this long. */
 const SETTLE = 400;
 const KEYBOARD_PAUSE = 300;
 const WARM_EVERY = 20_000;

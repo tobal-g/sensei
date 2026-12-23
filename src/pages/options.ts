@@ -1,42 +1,12 @@
-import { checkKey } from '../background/haiku';
 import { clearSaved, countSaved } from '../background/store';
 import { lookUpOnSelect } from '../content/lookup-on-select';
 import { readSettings, saveSettings } from '../settings';
+import { chooseService } from './services';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const key = $<HTMLInputElement>('key');
-const status = $('key-status');
 const auto = $<HTMLInputElement>('auto');
 
 lookUpOnSelect();
-
-async function drawKey() {
-  const { apiKey } = await readSettings();
-  key.value = '';
-  key.placeholder = apiKey ? `Saved, ends in ${apiKey.slice(-4)}` : 'sk-ant-...';
-  $('remove-key').hidden = !apiKey;
-}
-
-$('key-form').addEventListener('submit', async (event) => {
-  event.preventDefault();
-  const apiKey = key.value.trim();
-  if (!apiKey) return;
-  status.textContent = 'Checking the key';
-  try {
-    await checkKey(apiKey);
-  } catch (error) {
-    status.textContent = error instanceof Error ? error.message : 'The key could not be checked.';
-    return;
-  }
-  await saveSettings({ apiKey });
-  await drawKey();
-  status.textContent = 'Saved. Haiku is ready.';
-});
-$('remove-key').addEventListener('click', async () => {
-  await saveSettings({ apiKey: '' });
-  await drawKey();
-  status.textContent = 'Key removed.';
-});
 
 auto.addEventListener('change', () => void saveSettings({ autoExplain: auto.checked }));
 
@@ -65,4 +35,4 @@ $('clear').addEventListener('click', async () => {
 });
 
 auto.checked = (await readSettings()).autoExplain;
-await Promise.all([drawKey(), drawSites(), drawSaved()]);
+await Promise.all([chooseService($('services')), drawSites(), drawSaved()]);

@@ -1,8 +1,8 @@
 {
   "name": "sensei",
-  "version": "1.5.1",
+  "version": "1.6.0",
   "private": true,
-  "description": "Select Japanese text in Chrome and get an explanation card: dictionary first, Claude Haiku when the dictionary is not enough.",
+  "description": "Select Japanese text in Chrome and get an explanation card: dictionary first, an AI of your choice when the dictionary is not enough.",
   "type": "module",
   "engines": {
     "node": ">=22.13"

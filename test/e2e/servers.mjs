@@ -1,4 +1,5 @@
 import http from 'node:http';
+import { otherServices } from './services.mjs';
 
 const listen = (server) => new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(`http://127.0.0.1:${server.address().port}`)));
 
@@ -10,10 +11,11 @@ const CHECKS = {
 };
 
 /**
- * Stands in for Anthropic: answers in the real streaming format and keeps every request for the tests to check.
+ * Stands in for the AI services: answers in the real streaming format and keeps every request for the tests to check.
+ * The address of each service comes first in the path. Anthropic is here, and the others are in services.mjs.
  * Each group of tests has its own key, so groups can run at the same time.
  */
-export async function fakeAnthropic(words = {}) {
+export async function fakeServices(words = {}) {
   const accounts = new Map();
   const account = (key) => {
     if (!accounts.has(key)) accounts.set(key, { requests: [], state: { delay: 15, fail: null } });
@@ -29,17 +31,19 @@ export async function fakeAnthropic(words = {}) {
     if (last.includes('TRANSLATION')) return 'TRANSLATION: Next year, I\'d like to move with a friend and try running a new cafe.\nWORDS: 6=to run';
     return 'INSIGHT: A word for the feeling itself.\nWATCH: -\nEXAMPLE: これは例文です。\nENGLISH: This is an example sentence.';
   };
+  const others = otherServices({ accounts, account, reply });
   const server = http.createServer(async (req, res) => {
     let raw = '';
     for await (const chunk of req) raw += chunk;
     const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
     if (req.method === 'OPTIONS') { res.writeHead(200, cors).end(); return; }
+    if (!req.url.startsWith('/api.anthropic.com/')) return others.answer(req, res, raw);
     const body = raw ? JSON.parse(raw) : null;
     const key = req.headers.authorization?.replace('Bearer ', '') ?? req.headers['x-api-key'] ?? '';
     const json = (status, value) => res.writeHead(status, { ...cors, 'content-type': 'application/json' }).end(JSON.stringify(value));
     if (!accounts.has(key)) return json(401, { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } });
     const { requests, state } = account(key);
-    if (req.url.startsWith('/v1/models/')) return json(200, { id: 'claude-haiku-5-5', type: 'model', display_name: 'Claude Haiku 5.5', created_at: '2026-01-01T00:00:00Z' });
+    if (req.url.startsWith('/api.anthropic.com/v1/models')) return json(200, { data: ['Claude Opus 5.6', 'Claude Haiku 5.5'].map((name) => ({ id: name.toLowerCase().replace(/[ .]/g, '-'), type: 'model', display_name: name, created_at: '2026-01-01T00:00:00Z' })), has_more: false, first_id: null, last_id: null });
     requests.push({ headers: req.headers, body });
     if (state.fail) return json(state.fail.status, { type: 'error', error: { type: 'api_error', message: state.fail.message } });
     res.writeHead(200, { ...cors, 'content-type': 'text/event-stream' });
@@ -59,7 +63,7 @@ export async function fakeAnthropic(words = {}) {
     send('message_stop', {});
     res.end();
   });
-  return { url: await listen(server), account, close: () => server.close() };
+  return { url: await listen(server), account, reply, signIns: others.signIns, close: () => server.close() };
 }
 
 const NOTES = `<!doctype html><html lang="en"><meta charset="utf-8"><title>Notes</title>

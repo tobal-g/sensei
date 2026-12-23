@@ -1,6 +1,6 @@
 type Child = Node | string | null | undefined | false;
 
-/** Builds an element. Text always goes in as text, so nothing from a page or from Haiku can become markup. */
+/** Builds an element. Text always goes in as text, so nothing from a page or from the AI can become markup. */
 export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> & { class?: string } = {}, ...children: Child[]): HTMLElementTagNameMap[K] {
   const { class: className, ...rest } = props;
   const element = Object.assign(document.createElement(tag), rest);

@@ -36,11 +36,15 @@ export type ScanWork = { type: 'read'; picture: string } | { type: 'point'; x: n
 /** The background worker to the page that holds the dictionaries. */
 export interface EngineRequest { to: 'engine'; query: Query }
 
-/** Haiku's answers arrive in pieces, so they use a port: "explain" or "chat". */
+/** The answers of the AI arrive in pieces, so they use a port: "explain" or "chat". */
 export type PortRequest = { query: Query } | { query: Query; question: string };
 export type PortReply =
   | { type: 'explanation'; explanation: Explanation; done: boolean }
   | { type: 'chat'; text: string; done: boolean }
-  | { type: 'error'; message: string; settings: boolean };
+  | { type: 'error'; message: string; fix?: Fix };
+
+/** Where a problem can be solved: in Sensei's settings, or where ChatGPT shows how much of the plan is used. */
+export type Fix = 'settings' | 'usage';
+export const USAGE_PAGE = 'https://chatgpt.com/settings/usage';
 
 export type { ChatTurn };

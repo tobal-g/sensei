@@ -21,6 +21,11 @@ test('reads an answer that is still being written', () => {
   assert.deepEqual(parseCard('MEANING:', card), {});
 });
 
+test('reads an answer from a model that decorates it', () => {
+  assert.deepEqual(parseCard('```\n**PICK:** 1.2\n**MEANING**: to go regularly\n- INSIGHT: **one** thing\n```', card), { pick: [0, 1], meaning: 'to go regularly', insight: 'one thing' });
+  assert.deepEqual(parseCard('**PICK:** 1.2\n**MEAN', card), { pick: [0, 1] });
+});
+
 test('ignores a pick that does not exist and keeps wrapped lines', () => {
   assert.deepEqual(parseCard('PICK: 4.9\nINSIGHT: first\nsecond line', card), { insight: 'first second line' });
 });

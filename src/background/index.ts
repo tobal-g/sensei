@@ -1,15 +1,18 @@
 import type { EngineRequest, PageRequest, PortReply, PortRequest, Request } from '../messages';
+import { connectionTo } from '../providers';
 import { readSettings, type Settings } from '../settings';
 import { AUTO_LIMIT, MAX_SELECTION, correctedParts, sameMeanings, type Card, type ExplainMode, type LookupReply, type Query } from '../types';
 import { isAllKana, type Piece } from '../spelling';
-import { HaikuError, chat, explain, spell } from './haiku';
+import { currentAi } from './ai';
+import { AiProblem } from './ai/problem';
+import { chat, explain, spell } from './explain';
 import { readScreen } from './scan';
 import { cardKey, dropOldAnswers, saveAnswer, saveChat, saveSpelling, savedAnswer, savedChat, savedSpelling } from './store';
 
 const ENGINE_PAGE = 'engine.html';
 const MAX_QUESTION = 2000;
 
-// Web pages share a process with content scripts, so those never get to read the API key.
+// Web pages share a process with content scripts, so those never get to read the keys.
 void chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
 
 let settings: Promise<Settings> | undefined;
@@ -50,9 +53,9 @@ function checked(query: unknown): Query | null {
   return { text, sentence, offset: offset as number, whole: whole === true, alone: alone === true, mine: mine === true, check: check === true };
 }
 
-function modeFor(card: Card, { apiKey, autoExplain }: Settings): ExplainMode {
+function modeFor(card: Card, ready: boolean, { autoExplain }: Settings): ExplainMode {
   if (card.kind === 'kanji' || (card.kind === 'word' && !card.gap)) return 'none';
-  if (!apiKey) return 'no-key';
+  if (!ready) return 'no-ai';
   return autoExplain && card.text.length <= AUTO_LIMIT ? 'auto' : 'ask';
 }
 
@@ -66,20 +69,22 @@ async function answerLookup(query: Query, tabUrl: string | undefined): Promise<L
   const card = await lookUp(query);
   if (!card) return null;
   const key = cardKey(card, query);
-  const [explanation, turns] = await Promise.all([savedAnswer(key), savedChat(key)]);
-  return { card, mode: explanation ? 'none' : modeFor(card, s), explanation, chat: turns, canChat: Boolean(s.apiKey) };
+  const [explanation, turns, ai] = await Promise.all([savedAnswer(key), savedChat(key), currentAi(s)]);
+  // The sign-in to ChatGPT ends when Chrome quits, and then it helps to know that this is all that is missing.
+  return { card, mode: explanation ? 'none' : modeFor(card, ai !== null, s), explanation, chat: turns, canChat: ai !== null, signedOut: !ai && connectionTo(s.provider, s)?.id === 'chatgpt' };
 }
 
 const spelling = new Map<string, Promise<Piece[] | null>>();
-/** How a kana sentence is normally written. Null without a key, or when Haiku should not start by itself. */
+/** How a kana sentence is normally written. Null without an AI, or when it should not start by itself. */
 async function spellOut(sentence: unknown, tabUrl: string | undefined): Promise<Piece[] | null> {
   const s = await currentSettings();
   if (typeof sentence !== 'string' || sentence.length > AUTO_LIMIT || !isAllKana(sentence) || isOff(tabUrl, s)) return null;
   const saved = await savedSpelling(sentence);
-  if (saved || !s.apiKey || !s.autoExplain) return saved ?? null;
+  const ai = await currentAi(s);
+  if (saved || !ai || !s.autoExplain) return saved ?? null;
   let asking = spelling.get(sentence);
   if (!asking) {
-    asking = spell(s.apiKey, sentence);
+    asking = spell(ai, sentence);
     spelling.set(sentence, asking);
     asking.then((pieces) => pieces && saveSpelling(sentence, pieces)).catch(() => {}).finally(() => spelling.delete(sentence));
   }
@@ -117,26 +122,26 @@ chrome.runtime.onConnect.addListener((port) => {
     const work = port.name === 'chat' ? answerQuestion(request, stop.signal, send) : answerCard(request, stop.signal, send);
     work.catch((error) => {
       if (stop.signal.aborted) return;
-      if (!(error instanceof HaikuError)) console.error('Haiku request failed', error);
-      const known = error instanceof HaikuError;
-      send({ type: 'error', message: known ? error.message : 'Something went wrong. Try again.', settings: known && error.settings });
+      const known = error instanceof AiProblem;
+      if (!known) console.error('Request failed', error);
+      send({ type: 'error', message: known ? error.message : 'Something went wrong. Try again.', fix: known ? error.fix : undefined });
     });
   });
 });
 
 async function prepare(request: PortRequest) {
   const query = checked(request.query);
-  const { apiKey } = await currentSettings();
-  if (!apiKey) throw new HaikuError('Add your Anthropic API key first.', true);
+  const ai = await currentAi(await currentSettings());
+  if (!ai) throw new AiProblem('Connect an AI first.', 'settings');
   const card = query && await lookUp(query);
-  if (!query || !card) throw new HaikuError('There is nothing to explain here.');
-  return { query, apiKey, card, key: cardKey(card, query) };
+  if (!query || !card) throw new AiProblem('There is nothing to explain here.');
+  return { query, ai, card, key: cardKey(card, query) };
 }
 
 async function answerCard(request: PortRequest, signal: AbortSignal, send: (m: PortReply) => void) {
-  const { query, apiKey, card, key } = await prepare(request);
+  const { query, ai, card, key } = await prepare(request);
   const saved = await savedAnswer(key);
-  const explanation = saved ?? await explain(apiKey, card, query, signal, (part) => send({ type: 'explanation', explanation: part, done: false }));
+  const explanation = saved ?? await explain(ai, card, query, signal, (part) => send({ type: 'explanation', explanation: part, done: false }));
   if (!saved) {
     const { fixed } = explanation;
     // The better text has other words, so it needs a word list of its own. Without one it is still worth showing.
@@ -150,10 +155,10 @@ async function answerCard(request: PortRequest, signal: AbortSignal, send: (m: P
 async function answerQuestion(request: PortRequest, signal: AbortSignal, send: (m: PortReply) => void) {
   const question = 'question' in request && typeof request.question === 'string' ? request.question.trim().slice(0, MAX_QUESTION) : '';
   if (!question) return;
-  const { query, apiKey, card, key } = await prepare(request);
+  const { query, ai, card, key } = await prepare(request);
   const [explanation, earlier] = await Promise.all([savedAnswer(key), savedChat(key)]);
   const turns = [...earlier, { role: 'user' as const, text: question }];
-  const text = await chat(apiKey, card, query, explanation, turns, signal, (soFar) => send({ type: 'chat', text: soFar, done: false }));
+  const text = await chat(ai, card, query, explanation, turns, signal, (soFar) => send({ type: 'chat', text: soFar, done: false }));
   await saveChat(key, [...turns, { role: 'assistant', text }]);
   send({ type: 'chat', text, done: true });
 }

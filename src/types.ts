@@ -82,7 +82,7 @@ export type Replaced = 'replaced' | 'ready' | 'copied' | 'failed';
 /** Puts a corrected text in the place of the one a card is about. */
 export type Replace = (fixed: string) => Promise<Replaced>;
 
-/** Haiku's part of a card. Fields arrive one by one while it writes. */
+/** The AI's part of a card. Fields arrive one by one while it writes. */
 export interface Explanation {
   /** Which candidate and sense fit the sentence, both counted from 0. */
   pick?: [number, number];
@@ -103,7 +103,7 @@ export interface Explanation {
   fixedParts?: Part[];
 }
 
-/** The word list with Haiku's corrections for this sentence. */
+/** The word list with the AI's corrections for this sentence. */
 export const correctedParts = (parts: Part[], words: Explanation['words'] = []): Part[] =>
   parts.map((part, row) => ({ ...part, gloss: words.find((w) => w.row === row && w.text === part.text)?.gloss ?? part.gloss }));
 
@@ -113,12 +113,12 @@ export const sameMeanings = (parts: Part[], others: Part[]): Part[] =>
 
 export interface ChatTurn { role: 'user' | 'assistant'; text: string }
 
-/** Whether Haiku runs by itself, waits for a click, is not needed, or has no key. */
-export type ExplainMode = 'auto' | 'ask' | 'none' | 'no-key';
+/** Whether the AI starts by itself, waits for a click, is not needed, or is not connected. */
+export type ExplainMode = 'auto' | 'ask' | 'none' | 'no-ai';
 
-export interface LookupReply { card: Card; mode: ExplainMode; explanation?: Explanation; chat: ChatTurn[]; canChat: boolean }
+export interface LookupReply { card: Card; mode: ExplainMode; explanation?: Explanation; chat: ChatTurn[]; canChat: boolean; signedOut?: boolean }
 
-/** Selections longer than this wait for a click before anything is sent to Haiku. */
+/** Selections longer than this wait for a click before anything is sent to the AI. */
 export const AUTO_LIMIT = 100;
 /** Selections longer than this are treated as copying, not as a question. */
 export const MAX_SELECTION = 600;

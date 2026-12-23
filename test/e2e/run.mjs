@@ -9,7 +9,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { WORDS, pictureChecks } from './pictures.mjs';
-import { DOCS, DOCS_TEXT, fakeAnthropic, site } from './servers.mjs';
+import { DOCS, DOCS_TEXT, fakeServices, site } from './servers.mjs';
+import { keyChecks, ownChecks, signInChecks } from './services.mjs';
 import { docsTypingChecks } from './docs-typing.mjs';
 import { typingChecks } from './typing.mjs';
 import { macVoiceChecks, voiceChecks, voices } from './voice.mjs';
@@ -23,7 +24,7 @@ if (shots) mkdirSync(shots, { recursive: true });
 // A stuck browser should fail the run, not hang it.
 setTimeout(() => { console.log('FAIL  the whole run took more than 70 seconds'); process.exit(1); }, 70_000).unref();
 
-const api = await fakeAnthropic(WORDS);
+const api = await fakeServices(WORDS);
 const web = await site();
 const extension = path.resolve(`dist-test/extension${realDocs ? '-docs' : pictures ? '-pictures' : ''}`);
 execFileSync(process.execPath, ['scripts/build.mjs'], { env: { ...process.env, SENSEI_OUT: extension, SENSEI_API_BASE: api.url }, stdio: 'inherit' });
@@ -66,7 +67,7 @@ async function group(name, { saveKey, others = [] }, run) {
     try { await test(); lines.push(`ok    ${title}${Date.now() - start > 2500 ? ` (${Date.now() - start} ms)` : ''}`); } catch (error) { failed++; const shown = await card(context.pages().at(-1)).innerText({ timeout: 200 }).catch(() => 'no card'); lines.push(`FAIL  ${title}\n      card: ${shown.replace(/\n+/g, ' / ').slice(0, 300)}\n      ${String(error.message).split('\n').slice(0, 14).join('\n      ')}`); }
   };
   try {
-    if (saveKey) await setSettings({ apiKey: key });
+    if (saveKey) await setSettings({ keys: { claude: key } });
     // Installing opens the settings page. A second tab in front would stop this one from drawing, and slow every mouse move.
     for (let n = 0; n < 50 && !context.pages().some((p) => p.url().includes('options.html')); n++) await new Promise((r) => setTimeout(r, 100));
     await check('installing opens the settings page', () => assert.ok(context.pages().some((p) => p.url().includes('options.html'))));
@@ -203,6 +204,9 @@ else await Promise.all([
 group('docs', { saveKey: true }, docsChecks),
 
 group('mac-voice', { saveKey: true }, (tools) => macVoiceChecks(tools)),
+group('keys', { saveKey: false }, (tools) => keyChecks({ ...tools, api, select, card, text, finished, snap })),
+group('sign-in', { saveKey: false }, (tools) => signInChecks({ ...tools, api, select, card, text, finished, snap })),
+group('own-server', { saveKey: false }, (tools) => ownChecks({ ...tools, api, select, card, text, finished, snap })),
 group('voice', { saveKey: true, others: [voices(path.resolve('dist-test/voices'))] }, (tools) => voiceChecks({ ...tools, select, card, text, finished, snap })),
 
 group('cards', { saveKey: false }, async ({ context, page, home, key, account, check }) => {
@@ -213,7 +217,7 @@ group('cards', { saveKey: false }, async ({ context, page, home, key, account, c
 
   await check('a word the dictionary solves: no Form line, no Haiku', async () => {
     const shown = await text(page);
-    for (const part of ['引っ越して', 'ひっこして', 'Verb, て form of 引っ越す (ひっこす)', 'Meaning: to move (house); to change residence', 'Kanji: 引 pull, tug + 越 surpass, cross over', 'Example: 去年の秋、私たちはニューヨークに引っ越した。', 'Show English', 'Add an API key to ask questions']) assert.ok(shown.includes(part), `missing "${part}" in:\n${shown}`);
+    for (const part of ['引っ越して', 'ひっこして', 'Verb, て form of 引っ越す (ひっこす)', 'Meaning: to move (house); to change residence', 'Kanji: 引 pull, tug + 越 surpass, cross over', 'Example: 去年の秋、私たちはニューヨークに引っ越した。', 'Show English', 'Connect an AI to ask questions']) assert.ok(shown.includes(part), `missing "${part}" in:\n${shown}`);
     assert.doesNotMatch(shown, /Form:/);
     assert.doesNotMatch(shown, /We moved/);
     await card(page).getByText('Show English').click();
@@ -224,7 +228,7 @@ group('cards', { saveKey: false }, async ({ context, page, home, key, account, c
   await check('without a key: dictionary only, and nothing is sent', async () => {
     await select(page, '#s2', '通って');
     await card(page).getByText('かよって', { exact: true }).waitFor();
-    assert.equal((await text(page)).match(/Add an API key/g).length, 1, 'one line about the key is enough');
+    assert.equal((await text(page)).match(/Connect an AI/g).length, 1, 'one line about it is enough');
     assert.equal(account.requests.length, 0);
   });
 
@@ -233,10 +237,10 @@ group('cards', { saveKey: false }, async ({ context, page, home, key, account, c
     await options.goto(`${home}options.html`);
     await options.fill('#key', 'sk-ant-wrong');
     await options.click('text=Save key');
-    await options.getByText('Your API key was not accepted.').waitFor();
+    await options.getByText('Your Anthropic key was not accepted.').waitFor();
     await options.fill('#key', key);
     await options.click('text=Save key');
-    await options.getByText('Saved. Haiku is ready.').waitFor();
+    await options.getByText('Ready. Sensei uses Claude now.').waitFor();
     await snap(options, '8-settings');
     await options.close();
     account.requests.length = 0;

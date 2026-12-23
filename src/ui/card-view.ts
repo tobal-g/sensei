@@ -1,11 +1,11 @@
-import type { PortReply, PortRequest, Request } from '../messages';
+import { USAGE_PAGE, type Fix, type PortReply, type PortRequest, type Request } from '../messages';
 import { correctedParts, type Candidate, type Card, type ChatTurn, type Explanation, type LookupReply, type PhraseCard, type Query, type Replace, type WordCard } from '../types';
 import { h, mixed } from './dom';
 import { SentenceLine } from './sentence-line';
 import { Speaker, beside, hush, spoken, wakeVoices } from './voice';
 
 interface Options {
-  /** Wait this long before asking Haiku, in case the selection is still changing. */
+  /** Wait this long before asking the AI, in case the selection is still changing. */
   settle: number;
   onClose?: () => void;
   /** The text in kana as the page has it, when the card is about its normal spelling. */
@@ -18,7 +18,7 @@ interface Options {
 
 const SHORT_SENSE = 2;
 
-/** One explanation card. The dictionary's part is drawn at once, and Haiku's part is filled in as it arrives. */
+/** One explanation card. The dictionary's part is drawn at once, and the AI's part is filled in as it arrives. */
 export class CardView {
   readonly element = h('article', { class: 'card', lang: 'en' });
   private readonly body = h('div', { class: 'body' });
@@ -33,7 +33,7 @@ export class CardView {
   /** Why nothing was heard. */
   private readonly silence = h('p', { class: 'status' });
   private readonly onSilence = (problem: string) => this.silence.replaceChildren(problem);
-  /** The card is redrawn while Haiku writes, and a button that is in use has to stay the same one. */
+  /** The card is redrawn while the AI writes, and a button that is in use has to stay the same one. */
   private readonly speakers = new Map<string, Speaker>();
   private readonly sentence = new SentenceLine(this.onSilence);
   /** For a sentence that is right, but that people say in another way. */
@@ -51,7 +51,7 @@ export class CardView {
     const isPhrase = reply.card.kind === 'phrase';
     if (reply.mode === 'auto' || (reply.mode === 'ask' && options.asked)) this.begin(options.asked ? 0 : options.settle);
     else if (reply.mode === 'ask') this.status.replaceChildren(button(!isPhrase ? 'Explain this' : query.mine ? 'Check this text' : 'Translate this text', () => this.begin(0)));
-    else if (reply.mode === 'no-key') this.status.replaceChildren(`Add an API key for ${isPhrase ? 'a translation' : 'a full explanation'} and questions. `, settingsButton());
+    else if (reply.mode === 'no-ai') this.status.replaceChildren(`${this.connect} for ${isPhrase ? 'a translation' : 'a full explanation'} and questions. `, fixButton('settings'));
     this.draw();
   }
 
@@ -66,8 +66,9 @@ export class CardView {
   get chatting(): boolean { return this.asked || this.input.value.trim() !== ''; }
 
   private get card(): Card { return this.reply.card; }
+  private get connect() { return this.reply.signedOut ? 'Sign in to ChatGPT again' : 'Connect an AI'; }
 
-  // Haiku's part
+  // The AI's part
 
   private begin(delay: number) {
     this.waiting = true;
@@ -93,16 +94,16 @@ export class CardView {
     this.status.replaceChildren(...status);
   }
 
-  private fail({ message, settings }: { message: string; settings: boolean }) {
+  private fail({ message, fix }: { message: string; fix?: Fix }) {
     this.explanation = {};
-    this.settle(`${message} `, settings ? settingsButton() : button('Try again', () => this.begin(0)));
+    this.settle(`${message} `, fix ? fixButton(fix) : button('Try again', () => this.begin(0)));
     this.draw();
   }
 
   /** The background worker can be stopped at any time, which closes the port without an answer. */
   private open(name: 'explain' | 'chat', request: PortRequest, onReply: (message: PortReply) => void): chrome.runtime.Port {
     let finished = false;
-    const lost = () => { if (!finished) onReply({ type: 'error', message: 'The connection was lost.', settings: false }); finished = true; };
+    const lost = () => { if (!finished) onReply({ type: 'error', message: 'The connection was lost.' }); finished = true; };
     const port = chrome.runtime.connect({ name });
     port.onMessage.addListener((message: PortReply) => {
       if (finished) return;
@@ -148,21 +149,21 @@ export class CardView {
     const open = new Set([...this.body.querySelectorAll<HTMLElement>('[data-open]')].map((e) => e.dataset.open));
     const rows = card.kind === 'word' ? this.wordRows(card) : this.kanjiRows();
     this.body.replaceChildren(...rows.filter((r) => r !== null));
-    // Redrawing while Haiku writes must not close what was opened.
+    // Redrawing while the AI writes must not close what was opened.
     for (const b of this.body.querySelectorAll<HTMLButtonElement>('button[data-reveal]')) if (open.has(b.dataset.reveal)) b.click();
   }
 
   private wordRows(card: WordCard): (Node | null)[] {
     const c = this.candidate!;
     const { pick, meaning, insight, watch } = this.explanation;
-    const usesHaiku = this.waiting || Boolean(insight || meaning);
+    const explained = this.waiting || Boolean(insight || meaning);
     const chosen = c.senses[pick?.[1] ?? 0];
     const inContext = card.gap === 'ambiguous' || card.gap === 'many-meanings';
-    // Until Haiku has picked a meaning, any example might be for the wrong one.
+    // Until the AI has picked a meaning, any example might be for the wrong one.
     const example: [string, string] | undefined = this.waiting && inContext && !pick ? undefined
       : chosen.example ?? (this.explanation.example ? [this.explanation.example, this.explanation.exampleEnglish ?? '']
         : this.waiting ? undefined : c.senses.find((s) => s.example)?.example);
-    const plain = !usesHaiku && c.senses.length > 1 && c.senses.length <= 3;
+    const plain = !explained && c.senses.length > 1 && c.senses.length <= 3;
     const others = c.senses.filter((s) => s !== chosen);
     return [
       h('p', { class: 'kind' }, ...mixed(kindLine(c))),
@@ -171,7 +172,7 @@ export class CardView {
           : row('Meaning:', c.senses.length > 1 ? brief(chosen.gloss) : chosen.gloss),
       insight ? row('Key insight:', ...mixed(insight)) : null,
       watch ? row('Watch out:', ...mixed(watch)) : null,
-      !usesHaiku && card.kanji.length ? row('Kanji:', ...card.kanji.flatMap((k, n) => [n ? ' + ' : '', h('span', { lang: 'ja' }, k.char), ` ${k.meanings.slice(0, 2).join(', ')}`])) : null,
+      !explained && card.kanji.length ? row('Kanji:', ...card.kanji.flatMap((k, n) => [n ? ' + ' : '', h('span', { lang: 'ja' }, k.char), ` ${k.meanings.slice(0, 2).join(', ')}`])) : null,
       example ? h('p', { class: 'row example' }, h('b', {}, 'Example:'), ' ', h('span', { lang: 'ja' }, ...beside(example[0], this.speaker('example', example[0])))) : null,
       h('div', { class: 'reveals' },
         example?.[1] ? reveal('Show English', 'english', () => h('p', {}, example[1])) : null,
@@ -229,8 +230,8 @@ export class CardView {
   /** The question box is there from the start, but never takes the focus by itself: the page may still need the keyboard. */
   private drawChat() {
     if (!this.reply.canChat) {
-      // Without a key, one line about it is enough.
-      if (this.reply.mode !== 'no-key') this.chatBox.append(h('p', { class: 'status' }, 'Add an API key to ask questions. ', settingsButton()));
+      // One line about it is enough.
+      if (this.reply.mode !== 'no-ai') this.chatBox.append(h('p', { class: 'status' }, `${this.connect} to ask questions. `, fixButton('settings')));
       return;
     }
     const { input } = this;
@@ -268,7 +269,7 @@ export class CardView {
           answer.remove();
           if (!input.value) input.value = question;
           grow();
-          problem.replaceChildren(`${message.message} `, ...(message.settings ? [settingsButton()] : []));
+          problem.replaceChildren(`${message.message} `, ...(message.fix ? [fixButton(message.fix)] : []));
         } else if (message.type === 'chat') {
           answer.replaceChildren(...mixed(message.text));
           answer.classList.toggle('working', !message.done);
@@ -283,7 +284,8 @@ export class CardView {
 
 const row = (label: string, ...content: (Node | string)[]) => h('p', { class: 'row' }, h('b', {}, label), ' ', ...content);
 const button = (label: string, onclick: () => void) => h('button', { type: 'button', class: 'link', onclick }, label);
-const settingsButton = () => button('Open settings', () => void chrome.runtime.sendMessage<Request>({ to: 'background', type: 'open-settings' }));
+const fixButton = (fix: Fix) => (fix === 'usage' ? h('a', { class: 'link', href: USAGE_PAGE, target: '_blank', rel: 'noreferrer' }, 'Manage usage')
+  : button('Open settings', () => void chrome.runtime.sendMessage<Request>({ to: 'background', type: 'open-settings' })));
 const turnRow = (turn: ChatTurn) => h('p', { class: `turn ${turn.role}` }, ...mixed(turn.text));
 /** Dictionary meanings list near-synonyms. Two are enough when there are several meanings to compare. */
 const brief = (gloss: string) => gloss.split('; ').slice(0, SHORT_SENSE).join('; ');
