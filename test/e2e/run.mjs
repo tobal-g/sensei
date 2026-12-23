@@ -1,5 +1,6 @@
 // Drives the built extension in Chromium with real mouse selections. Pass --shots <folder> to save pictures of each state.
 // Pass --pictures to run only the checks of text in pictures, which keep every processor busy for a while.
+// Pass --only <group> to run one group, such as voice.
 // Pass --google-docs to run only the Google Docs checks, on a public sample document on the real site.
 import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
@@ -11,10 +12,12 @@ import { WORDS, pictureChecks } from './pictures.mjs';
 import { DOCS, DOCS_TEXT, fakeAnthropic, site } from './servers.mjs';
 import { docsTypingChecks } from './docs-typing.mjs';
 import { typingChecks } from './typing.mjs';
+import { voiceChecks, voices } from './voice.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const realDocs = process.argv.includes('--google-docs');
 const pictures = process.argv.includes('--pictures');
+const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1] : null;
 const shots = process.argv.includes('--shots') ? process.argv[process.argv.indexOf('--shots') + 1] : null;
 if (shots) mkdirSync(shots, { recursive: true });
 // A stuck browser should fail the run, not hang it.
@@ -39,7 +42,8 @@ const snap = async (page, name) => { if (shots) await page.screenshot({ path: pa
 const finished = (page) => page.waitForFunction(() => { const c = document.querySelector('sensei-card')?.shadowRoot.querySelector('.card'); return c && !c.querySelector('.working'); });
 
 /** Runs one group of tests in its own browser, with its own Anthropic account. */
-async function group(name, { saveKey }, run) {
+async function group(name, { saveKey, others = [] }, run) {
+  if (only && only !== name) return;
   const began = Date.now();
   const lines = [];
   const problems = [];
@@ -48,11 +52,12 @@ async function group(name, { saveKey }, run) {
   const profile = mkdtempSync(path.join(tmpdir(), 'sensei-'));
   const context = await chromium.launchPersistentContext(profile, {
     channel: 'chromium', viewport: { width: 1100, height: 820 }, deviceScaleFactor: shots ? 2 : 1,
-    args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`, ...(realDocs ? [] : ['--no-proxy-server'])],
+    args: [`--disable-extensions-except=${[extension, ...others]}`, `--load-extension=${[extension, ...others]}`, ...(realDocs ? [] : ['--no-proxy-server'])],
   });
   context.setDefaultTimeout(5000);
   context.on('page', (p) => p.on('pageerror', (e) => problems.push(`${p.url()}: ${e.message}`)));
-  const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
+  const isOurs = (w) => w.url().endsWith('/background.js');
+  const worker = context.serviceWorkers().find(isOurs) ?? await context.waitForEvent('serviceworker', isOurs);
   worker.on('console', (m) => { if (m.type() === 'error') problems.push(`worker: ${m.text()}`); });
   const home = worker.url().replace('background.js', '');
   const setSettings = (values) => worker.evaluate((v) => chrome.storage.local.set(v), values);
@@ -196,6 +201,8 @@ if (realDocs) await group('docs', { saveKey: true }, docsChecks);
 else if (pictures) await group('pictures', { saveKey: true }, (tools) => pictureChecks({ ...tools, web, snap, card, text, finished }));
 else await Promise.all([
 group('docs', { saveKey: true }, docsChecks),
+
+group('voice', { saveKey: true, others: [voices(path.resolve('dist-test/voices'))] }, (tools) => voiceChecks({ ...tools, select, card, text, finished, snap })),
 
 group('cards', { saveKey: false }, async ({ context, page, home, key, account, check }) => {
   await check('the first lookup works while the dictionary is still loading', async () => {

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync, globSync } from 'node:fs';
 import { test } from 'node:test';
-import { CARD_SYSTEM, CHECK_SYSTEM, TRANSLATE_SYSTEM, cardPrompt, chatSystem, parseCard, systemFor, withoutEmoji } from '../src/background/prompts';
+import { CARD_SYSTEM, CHECK_SYSTEM, TRANSLATE_SYSTEM, cardPrompt, chatSystem, parseCard, systemFor } from '../src/background/prompts';
+import { withoutEmoji } from '../src/emoji';
 import { cardKey } from '../src/background/store';
 import { correctedParts, sameMeanings, type PhraseCard, type WordCard } from '../src/types';
 

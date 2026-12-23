@@ -31,11 +31,23 @@
 /* What is wrong and what is right differ in more than their colour. */
 .card del { color: var(--out); text-decoration: line-through 1.5px; }
 .card ins { color: var(--new); font-weight: 700; text-decoration: none; }
-.card .word:not(:empty) { background: var(--shade); border-radius: 8px; padding: 6px 10px; margin: 6px 0 8px; }
+.card .word:not(:empty) { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: var(--shade); border-radius: 8px; padding: 6px 10px; margin: 6px 0 8px; }
 .card .translation { font-size: 15px; margin-top: 4px; }
 .card .fine { color: var(--new); font-size: 13px; margin-top: 6px; }
 .card .usual { margin-top: 10px; }
 .card .actions { color: var(--soft); font-size: 13px; margin-top: 8px; }
+
+/* Reading aloud. */
+.card .say { display: inline-flex; flex: none; width: 24px; height: 24px; margin: 0 -4px 0 2px; padding: 4px; border: 0; border-radius: 6px; background: none; color: var(--soft); vertical-align: -5px; cursor: pointer; }
+.card .title > .say { vertical-align: -3px; }
+.card .sentence .say { vertical-align: -4px; }
+.card .say svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.card .say:hover { background: color-mix(in srgb, var(--soft) 16%, transparent); }
+.card .say.on { color: var(--ai); }
+.card .say.on path + path { animation: sound 1s ease-in-out infinite alternate; }
+.card .say.on path + path + path { animation-delay: .3s; }
+@keyframes sound { to { opacity: .25; } }
+.card .together { white-space: nowrap; }
 
 .card .kind { color: var(--soft); font-size: 13px; margin: 2px 0 10px; }
 .card .row { margin-top: 8px; }
@@ -43,7 +55,7 @@
 .card ol { padding-left: 22px; }
 .card .example [lang="ja"] { font-size: 15px; }
 .card .parts { margin-top: 6px; border-top: 1px solid var(--line); }
-.card .part { display: grid; grid-template-columns: minmax(84px, 38%) 1fr; gap: 12px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.card .part { display: grid; grid-template-columns: minmax(84px, 38%) 1fr auto; align-items: center; gap: 12px; padding: 5px 0; border-bottom: 1px solid var(--line); }
 .card .part-text { font-size: 14px; }
 .card .note { color: var(--soft); }
 
@@ -56,7 +68,7 @@
 .card .status:empty { display: none; }
 .card .working::after { content: "..."; display: inline-block; width: 1.2em; overflow: hidden; vertical-align: bottom; white-space: nowrap; animation: dots 1.2s steps(4, jump-none) infinite; }
 @keyframes dots { from { width: 0; } to { width: 1.2em; } }
-@media (prefers-reduced-motion: reduce) { .card .working::after { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .card .working::after, .card .say.on path { animation: none !important; } }
 
 .card .chat { margin-top: 10px; }
 .card .chat:empty { display: none; }

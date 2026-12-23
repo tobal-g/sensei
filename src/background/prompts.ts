@@ -1,5 +1,6 @@
 import { correctedParts, type Card, type Explanation, type Query } from '../types';
 import { keep, partOf, shared } from '../diff';
+import { EMOJI, withoutEmoji } from '../emoji';
 
 /** Raise this when the prompts change in a way that should replace saved answers. */
 export const PROMPT_VERSION = 4;
@@ -194,8 +195,6 @@ function readWords(line: string, card: Card): Explanation['words'] {
   });
 }
 
-const EMOJI = /\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F|[\uFE0F\u200D\u{1F3FB}-\u{1F3FF}]/gu;
-
 const FIELDS = { MEANING: 'meaning', FIXED: 'fixed', WHY: 'why', INSIGHT: 'insight', WATCH: 'watch', EXAMPLE: 'example', ENGLISH: 'exampleEnglish', TRANSLATION: 'translation' } as const;
 
 /** Reads the labelled lines, including while they are still being written. */
@@ -265,6 +264,3 @@ function isOther(text: string, fixed: string): boolean {
   const own = bare(text.replace(/\p{Script=Latin}+/gu, ''));
   return !/[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u.test(fixed) || (own.length >= 12 && bare(fixed).length < own.length * 0.4) || bare(fixed).length > bare(text).length * 2 + 10;
 }
-
-/** The prompt asks for none. This makes sure. Characters that are text by default, such as ㊗, stay. */
-export const withoutEmoji = (s: string) => s.replace(EMOJI, '');

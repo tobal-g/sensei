@@ -25,8 +25,8 @@ export interface KanjiInfo {
   meanings: string[];
   on: string[];
   kun: string[];
-  /** Common words: spelling, reading, first gloss. */
-  words: [string, string, string][];
+  /** Common words: spelling, reading, first gloss, and whether the spelling can be read in another way too. */
+  words: [string, string, string, true?][];
 }
 
 /** A dictionary word that the selected text could be. */
@@ -36,6 +36,8 @@ export interface Candidate {
   lemmaReading: string;
   /** How the selected text itself is read. */
   reading: string;
+  /** The spelling can be read in another way too, so a voice needs the reading. */
+  twoWays?: true;
   pos: string;
   /** The form it is in, such as "て form". Empty for the dictionary form. */
   form: string;
@@ -46,6 +48,8 @@ export interface Candidate {
 export interface Part {
   text: string;
   reading: string;
+  /** The spelling can be read in another way too, so a voice needs the reading. */
+  twoWays?: true;
   gloss: string;
   notes: string[];
 }

@@ -14,6 +14,8 @@ const MAX_SPAN = 9;
 const SMALL_WORDS = new Set(['aux', 'aux-v', 'aux-adj', 'adv', 'conj', 'pn', 'int', 'suf', 'exp', 'cop']);
 /** What the tokenizer calls a word, and what JMdict calls it. */
 const SAME_KIND: Record<string, string> = { 感動詞: 'int', 副詞: 'adv', 連体詞: 'adj-pn', 接続詞: 'conj' };
+/** Everyday words that a voice may read the formal way: 明日 as あす or みょうにち. */
+const FORMAL_TOO = /^(明日|昨日|明後日|一昨日|昨夜|一昨年)/;
 /** Everyday readings of words that the tokenizer reads as it does inside longer ones. */
 const ALONE: Record<string, string> = { 間: 'アイダ', 角: 'カド', 日本: 'ニホン' };
 /** Counters whose entries begin with another use. */
@@ -50,7 +52,7 @@ export class Engine {
       const info = this.dictionary.kanji(text);
       const aWordHere = token?.surface_form === text && this.dictionary.find(text).some((e) => e.f < 99);
       // Without the sentence it could be part of a longer word, and the kanji card is right either way.
-      if (info && (query.alone || !aWordHere)) return { kind: 'kanji', text, kanji: info };
+      if (info && (query.alone || !aWordHere)) return { kind: 'kanji', text, kanji: { ...info, words: info.words.map(([word, reading, gloss]) => (this.twoWays(word, reading).twoWays ? [word, reading, gloss, true] : [word, reading, gloss])) } };
     } else {
       text = this.wholeWord(text, start, tokens);
     }
@@ -147,7 +149,7 @@ export class Engine {
     for (const m of likely) if (!unique.has(m.entry.i)) unique.set(m.entry.i, m);
     matches = [...unique.values()].slice(0, MAX_CANDIDATES);
 
-    const candidates = matches.map((m) => this.candidate(text, m, reading));
+    const candidates = matches.map((m) => { const c = this.candidate(text, m, reading); return { ...c, ...this.twoWays(text, c.reading) }; });
     const [first] = candidates;
     let gap: Gap | null = null;
     if (candidates.length > 1) gap = 'ambiguous';
@@ -177,6 +179,13 @@ export class Engine {
   }
 
   private usuallyKana = (entry: Entry) => !entry.k.length || (entry.s[0].m?.includes('uk') ?? false);
+
+  /** Marks a word that a voice could read in another way than here, such as 市場, which is いちば or しじょう. */
+  private twoWays(text: string, reading: string): { twoWays?: true } {
+    if (!KANJI.test(text)) return {};
+    const others = () => this.matches(text).some((m) => m.entry.f < 99 && !isBareForm(m.steps) && toHiragana(this.candidate(text, m, '').reading) !== toHiragana(reading));
+    return FORMAL_TOO.test(text) || others() ? { twoWays: true } : {};
+  }
 
   private candidate(text: string, m: Match, tokenReading: string): Candidate {
     const { entry } = m;
@@ -345,8 +354,9 @@ export class Engine {
       const isYou = text === 'よう' && token.pos_detail_1 === '非自立';
       // The tokenizer reads 一人 letter by letter, as いちにん.
       const known = length === 1 || best.steps.length || best.suffix;
+      const reading = known ? read : best.entry.r[0][0];
       return {
-        part: { text, reading: known ? read : best.entry.r[0][0], gloss: isYou ? 'so that; like' : leftOver ? '' : sense.g[0], notes: [...(best.suffix ? ['する: do'] : []), ...notesFor(best.steps)] },
+        part: { text, reading, ...this.twoWays(text, reading), gloss: isYou ? 'so that; like' : leftOver ? '' : sense.g[0], notes: [...(best.suffix ? ['する: do'] : []), ...notesFor(best.steps)] },
         length,
       };
     }

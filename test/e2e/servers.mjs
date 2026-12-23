@@ -4,6 +4,7 @@ const listen = (server) => new Promise((resolve) => server.listen(0, '127.0.0.1'
 
 /** What Haiku says about the texts that the tests write. */
 const CHECKS = {
+  '昨日私は昨日魚を食べるました。': 'CHECK: wrong\nFIXED: 昨日魚を食べました。\nWHY: Say 昨日 once. 食べる becomes 食べました.\nTRANSLATION: I ate fish yesterday.\nWORDS: -\n',
   '泳いでことはありますか？': 'CHECK: wrong\nFIXED: 泳いだことはありますか？\nWHY: 〜たことがある means "have done before", so the verb goes in the past.\nTRANSLATION: Have you ever swum?\nWORDS: -',
   '私は私の兄と話しました。': 'CHECK: unnatural\nFIXED: 兄と話しました。\nWHY: Japanese leaves out 私は and 私の when it is clear who is meant.\nTRANSLATION: I talked with my older brother.\nWORDS: -',
 };

@@ -2,6 +2,7 @@ import type { PortReply, PortRequest, Request } from '../messages';
 import { correctedParts, type Candidate, type Card, type ChatTurn, type Explanation, type LookupReply, type PhraseCard, type Query, type Replace, type WordCard } from '../types';
 import { h, mixed } from './dom';
 import { SentenceLine } from './sentence-line';
+import { Speaker, beside, hush, spoken, wakeVoices } from './voice';
 
 interface Options {
   /** Wait this long before asking Haiku, in case the selection is still changing. */
@@ -29,16 +30,23 @@ export class CardView {
   private timer?: number;
   private readonly input = h('textarea', { rows: 1, placeholder: 'Ask a follow-up question', maxLength: 2000 });
   private asked = false;
-  private readonly sentence = new SentenceLine();
+  /** Why nothing was heard. */
+  private readonly silence = h('p', { class: 'status' });
+  private readonly onSilence = (problem: string) => this.silence.replaceChildren(problem);
+  /** The card is redrawn while Haiku writes, and a button that is in use has to stay the same one. */
+  private readonly speakers = new Map<string, Speaker>();
+  private readonly sentence = new SentenceLine(this.onSilence);
   /** For a sentence that is right, but that people say in another way. */
-  private readonly usual = new SentenceLine();
+  private readonly usual = new SentenceLine(this.onSilence);
   /** What came of putting the correction in their text. */
   private readonly outcome = h('span', {});
 
   constructor(private readonly query: Query, private readonly reply: LookupReply, private readonly options: Options) {
     this.explanation = reply.explanation ?? {};
     this.status.setAttribute('role', 'status');
-    this.element.append(this.header(), this.body, this.status, this.chatBox);
+    this.silence.setAttribute('role', 'status');
+    this.element.append(this.header(), this.silence, this.body, this.status, this.chatBox);
+    wakeVoices();
     this.drawChat();
     const isPhrase = reply.card.kind === 'phrase';
     if (reply.mode === 'auto' || (reply.mode === 'ask' && options.asked)) this.begin(options.asked ? 0 : options.settle);
@@ -48,6 +56,7 @@ export class CardView {
   }
 
   destroy() {
+    hush();
     clearTimeout(this.timer);
     this.port?.disconnect();
     this.element.remove();
@@ -112,6 +121,13 @@ export class CardView {
     return this.card.kind === 'word' ? this.card.candidates[this.explanation.pick?.[0] ?? 0] : null;
   }
 
+  private speaker(place: string, text: string): Speaker {
+    const speaker = this.speakers.get(place) ?? new Speaker(this.onSilence);
+    this.speakers.set(place, speaker);
+    speaker.text = text;
+    return speaker;
+  }
+
   private header(): HTMLElement {
     const { card } = this;
     const word = h('span', { class: 'headword', lang: 'ja' }, this.options.printed ?? card.text);
@@ -119,7 +135,7 @@ export class CardView {
     const { onClose } = this.options;
     const close = onClose && h('button', { class: 'close', type: 'button', title: 'Close', onclick: onClose });
     close?.setAttribute('aria-label', 'Close');
-    return h('header', { class: card.kind === 'phrase' ? 'passage' : '' }, h('div', { class: 'title' }, ...(card.kind === 'phrase' ? [this.sentence.line] : [word, reading])), close);
+    return h('header', { class: card.kind === 'phrase' ? 'passage' : '' }, h('div', { class: 'title' }, ...(card.kind === 'phrase' ? [this.sentence.line] : [word, reading, card.kind === 'word' ? this.speaker('word', card.text).button : null])), close);
   }
 
   private draw() {
@@ -128,6 +144,7 @@ export class CardView {
     if (card.kind === 'phrase') { this.body.replaceChildren(...this.phraseRows(card).filter((r) => r !== null)); return; }
     const reading = this.element.querySelector('.reading')!;
     reading.textContent = card.kind === 'word' && printed ? card.text : this.candidate && this.candidate.reading !== card.text ? this.candidate.reading : '';
+    if (this.candidate) this.speaker('word', spoken(card.text, this.candidate, this.candidate.pos === 'Particle'));
     const open = new Set([...this.body.querySelectorAll<HTMLElement>('[data-open]')].map((e) => e.dataset.open));
     const rows = card.kind === 'word' ? this.wordRows(card) : this.kanjiRows();
     this.body.replaceChildren(...rows.filter((r) => r !== null));
@@ -155,7 +172,7 @@ export class CardView {
       insight ? row('Key insight:', ...mixed(insight)) : null,
       watch ? row('Watch out:', ...mixed(watch)) : null,
       !usesHaiku && card.kanji.length ? row('Kanji:', ...card.kanji.flatMap((k, n) => [n ? ' + ' : '', h('span', { lang: 'ja' }, k.char), ` ${k.meanings.slice(0, 2).join(', ')}`])) : null,
-      example ? exampleRow(example) : null,
+      example ? h('p', { class: 'row example' }, h('b', {}, 'Example:'), ' ', h('span', { lang: 'ja' }, ...beside(example[0], this.speaker('example', example[0])))) : null,
       h('div', { class: 'reveals' },
         example?.[1] ? reveal('Show English', 'english', () => h('p', {}, example[1])) : null,
         !plain && others.length ? reveal(`${others.length} other ${others.length === 1 ? 'meaning' : 'meanings'}`, 'others',
@@ -167,7 +184,7 @@ export class CardView {
   private phraseRows(card: PhraseCard): (Node | null)[] {
     const { check, fixed, fixedParts = [], why, translation, words } = this.explanation;
     const wrong = check === 'wrong' && fixed;
-    const own = { text: this.options.printed ?? card.text, parts: correctedParts(card.parts, words) };
+    const own = { text: this.options.printed ?? card.text, spelled: card.text, parts: correctedParts(card.parts, words) };
     this.sentence.show(wrong ? { text: fixed, parts: fixedParts, original: card.text } : own);
     if (fixed && !wrong) this.usual.show({ text: fixed, parts: fixedParts, original: card.text, onlyNew: true });
     return [
@@ -202,7 +219,8 @@ export class CardView {
       kun.length ? row('On its own:', japanese(kunText)) : null,
       on.length ? row('In compounds:', japanese(on.join('、'))) : null,
       words.length ? h('div', { class: 'row' }, h('b', {}, 'Common words'),
-        h('div', { class: 'parts' }, ...words.map(wordRow))) : null,
+        h('div', { class: 'parts' }, ...words.map(([word, reading, gloss, twoWays]) => h('div', { class: 'part' },
+          h('span', { class: 'part-text', lang: 'ja', title: reading }, word), h('span', {}, gloss), this.speaker(word, twoWays ? reading : word).button)))) : null,
     ];
   }
 
@@ -264,7 +282,6 @@ export class CardView {
 }
 
 const row = (label: string, ...content: (Node | string)[]) => h('p', { class: 'row' }, h('b', {}, label), ' ', ...content);
-const exampleRow = ([japanese]: [string, string]) => h('p', { class: 'row example' }, h('b', {}, 'Example:'), ' ', h('span', { lang: 'ja' }, japanese));
 const button = (label: string, onclick: () => void) => h('button', { type: 'button', class: 'link', onclick }, label);
 const settingsButton = () => button('Open settings', () => void chrome.runtime.sendMessage<Request>({ to: 'background', type: 'open-settings' }));
 const turnRow = (turn: ChatTurn) => h('p', { class: `turn ${turn.role}` }, ...mixed(turn.text));
@@ -275,8 +292,6 @@ function kindLine(c: Candidate): string {
   if (c.form) return `${c.pos}, ${c.form} of ${c.lemma}${c.lemma === c.lemmaReading ? '' : ` (${c.lemmaReading})`}`;
   return c.pos;
 }
-
-const wordRow = ([word, reading, gloss]: [string, string, string]) => h('div', { class: 'part' }, h('span', { class: 'part-text', lang: 'ja', title: reading }, word), h('span', {}, gloss));
 
 /** A button that is replaced by what it reveals. */
 function reveal(label: string, name: string, content: () => HTMLElement): HTMLElement {

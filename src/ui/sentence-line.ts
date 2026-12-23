@@ -2,6 +2,7 @@ import { changes, type Change } from '../diff';
 import { toHiragana } from '../engine/tokenizer';
 import type { Part } from '../types';
 import { h, mixed } from './dom';
+import { Speaker, beside, spoken } from './voice';
 
 /** Passing over other words on the way to somewhere must not flicker through all of them. */
 const POINTING = 70;
@@ -13,6 +14,8 @@ interface Shown {
   original?: string;
   /** Leave out what was taken away, and only mark what is new. */
   onlyNew?: boolean;
+  /** The same in its normal spelling, which a voice reads better than kana. */
+  spelled?: string;
 }
 
 export interface Place { start: number; end: number; part: Part }
@@ -43,19 +46,26 @@ export class SentenceLine {
   readonly box = h('div', { class: 'word' });
   private drawn = '';
   private words: { element: HTMLElement; place: Place }[] = [];
-  private pointed = -1;
+  /** The word that the box is about. The list can change while it is said. */
+  private inBox?: string;
   /** A click keeps a word open, so the pointer can go elsewhere. */
   private pinned = false;
   private timer?: number;
+  private readonly speaker: Speaker;
+  private readonly wordSpeaker: Speaker;
 
-  constructor() {
+  constructor(onProblem: (problem: string) => void) {
+    this.speaker = new Speaker(onProblem);
+    this.wordSpeaker = new Speaker(onProblem);
     this.box.setAttribute('role', 'status');
+    // On the way to the box the pointer may pass other words, and what is in use must not change then.
+    this.box.addEventListener('click', () => { this.pinned = true; });
     this.line.addEventListener('pointerover', (event) => this.point(this.wordAt(event)));
     this.line.addEventListener('pointerleave', () => clearTimeout(this.timer));
-    this.line.addEventListener('focusin', (event) => { if (!this.pinned) this.open(this.wordAt(event)); });
+    this.line.addEventListener('focusin', (event) => { const n = this.wordAt(event); if (n >= 0 && !this.pinned) this.open(n); });
     this.line.addEventListener('click', (event) => this.pin(this.wordAt(event)));
     this.line.addEventListener('keydown', (event) => {
-      if (event.key !== 'Enter' && event.key !== ' ') return;
+      if ((event.key !== 'Enter' && event.key !== ' ') || this.wordAt(event) < 0) return;
       event.preventDefault();
       this.pin(this.wordAt(event));
     });
@@ -65,14 +75,19 @@ export class SentenceLine {
     const now = JSON.stringify(shown);
     if (now === this.drawn) return;
     // Redrawing for nothing would close the word that is open.
-    const kept = this.words[this.pointed]?.place.part.text;
+    const kept = this.inBox;
     this.drawn = now;
     const places = placesIn(shown.text, shown.parts);
     this.words = places.map((place) => ({ place, element: h('span', { class: 'touch', tabIndex: 0 }) }));
     for (const { element } of this.words) element.setAttribute('role', 'button');
     const marks: Change[] = shown.original === undefined ? [{ kind: 'same', text: shown.text }] : changes(shown.original, shown.text);
-    this.line.replaceChildren(...this.pieces(marks.filter((m) => !(shown.onlyNew && m.kind === 'out'))));
-    this.open(kept === undefined ? -1 : this.words.findIndex((w) => w.place.part.text === kept));
+    const pieces = this.pieces(marks.filter((m) => !(shown.onlyNew && m.kind === 'out')));
+    const last = pieces.at(-1);
+    this.speaker.text = shown.spelled ?? shown.text;
+    this.line.replaceChildren(...(typeof last === 'string' ? [...pieces.slice(0, -1), ...beside(last, this.speaker)] : [...pieces, this.speaker.button]));
+    const again = kept === undefined ? -1 : this.words.findIndex((w) => w.place.part.text === kept);
+    // The text of a correction comes first and its words a moment later. Until then, what is open stays open.
+    if (again >= 0 || kept === undefined || shown.parts.length) this.open(again);
   }
 
   /** Puts every piece of text in its word, and what was taken out where it used to be. */
@@ -112,23 +127,27 @@ export class SentenceLine {
     this.timer = window.setTimeout(() => this.open(n), POINTING);
   }
 
+  /** Keeps a word open and says it. Clicking next to the words lets go of it. */
   private pin(n: number) {
-    if (n < 0) return;
     clearTimeout(this.timer);
-    this.pinned = !(this.pinned && n === this.pointed);
+    this.pinned = n >= 0;
+    if (n < 0) return;
     this.open(n);
+    this.wordSpeaker.toggle();
   }
 
   private open(n: number) {
-    this.pointed = n;
+    const part = this.words[n]?.place.part;
+    if (part?.text !== this.inBox) this.wordSpeaker.quiet();
+    this.inBox = part?.text;
     if (n < 0) this.pinned = false;
     for (const [i, { element }] of this.words.entries()) element.classList.toggle('open', i === n);
-    const part = this.words[n]?.place.part;
     if (!part) { this.box.replaceChildren(); return; }
     const reading = part.reading === part.text ? null : h('span', { class: 'reading', lang: 'ja' }, part.reading);
-    this.box.replaceChildren(
+    this.wordSpeaker.text = spoken(part.text, part, part.notes.length > 0);
+    this.box.replaceChildren(h('div', {},
       h('p', {}, h('span', { class: 'part-text', lang: 'ja' }, part.text), reading ? ' ' : '', reading ?? ''),
       h('p', {}, part.gloss || (part.notes.length ? '' : 'Not in the dictionary'), part.gloss && part.notes.length ? ' ' : '',
-        part.notes.length ? h('span', { class: 'note' }, ...mixed(`(${part.notes.join('; ')})`)) : null));
+        part.notes.length ? h('span', { class: 'note' }, ...mixed(`(${part.notes.join('; ')})`)) : null)), this.wordSpeaker.button);
   }
 }

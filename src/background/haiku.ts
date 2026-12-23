@@ -1,7 +1,8 @@
 import Anthropic from '@anthropic-ai/sdk';
 import type { Card, ChatTurn, Explanation, Query } from '../types';
 import { readSpelling, type Piece } from '../spelling';
-import { SPELL_SYSTEM, cardPrompt, chatSystem, parseCard, systemFor, withoutEmoji } from './prompts';
+import { withoutEmoji } from '../emoji';
+import { SPELL_SYSTEM, cardPrompt, chatSystem, parseCard, systemFor } from './prompts';
 
 declare const __API_BASE__: string;
 

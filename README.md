@@ -9,7 +9,8 @@ A personal Chrome extension for learning Japanese. Select a kanji or a word, als
 3. **Your own Japanese is checked.** That happens wherever you can type. What is wrong is crossed out with the right text beside it, and one line says why. A word you do not know yet can be written in another language.
 4. **Answers are saved.** Selecting the same thing again is instant and costs nothing.
 5. **Pictures are read on your Mac.** Hold Option and the text in manga, picture books and scanned pages can be clicked and selected, both vertical and horizontal. Furigana is skipped.
-6. **The box at the bottom of every card** is for follow-up questions. Chats are saved too, and are there when you look the same thing up again.
+6. **The small speaker reads aloud.** It uses a Japanese voice of your Mac, so it is free, works offline and sends nothing.
+7. **The box at the bottom of every card** is for follow-up questions. Chats are saved too, and are there when you look the same thing up again.
 
 ## Install on a Mac
 
@@ -43,7 +44,8 @@ To update, replace the files in the same folder and press the reload arrow on `c
 | Look something up | Select it, or double-click a word |
 | Look something up in Google Docs | Drag over it with the mouse. Select the whole phrase for the best answer. A double-click there selects one character, so it shows a single kanji |
 | Check what you are writing | Tap Option while you type. It checks the sentence the cursor is in, or what is selected. Selecting a sentence with the mouse does the same |
-| See what a word in a sentence means | Point at it in the card. Click it to keep it open |
+| See what a word in a sentence means | Point at it in the card |
+| Hear a word or a sentence | Click the speaker behind it. In a sentence, clicking a word says it and keeps its meaning open. Click again to stop |
 | Put the correction in your text | Click **Replace in my text**. Cmd+Z brings yours back. With several corrections, press it more than once |
 | Close the card | Press Escape or click elsewhere. Once you have started typing or chatting, clicking elsewhere keeps the card open |
 | Read text in a picture | Hold Option. Click a word, or drag over a phrase. The card stays when you let go |
@@ -68,6 +70,7 @@ To update, replace the files in the same folder and press the reload arrow on `c
 - Reading pictures makes mistakes, mostly with handwriting, sound effects, decorated titles and very small text. Zooming in helps. If a card looks odd, compare its title with the page.
 - The first picture after starting Chrome takes a few seconds, because the reader has to load. After that, a new page usually takes a couple of seconds, and a page it has just read is instant.
 - The check can miss a mistake or see one that is not there. Ask in the box when a correction looks odd.
+- The voice chooses how to read the kanji in a sentence, and it can be wrong. A word with several readings is said the way the card shows it. For a better voice, open System Settings, Accessibility, Read & Speak (Spoken Content on an older macOS), click the info button next to the system voice, and download a better version of a Japanese one. If the old voice stays, restart Chrome.
 - Only a short tap of Option checks your writing. Holding it, or typing an accent with it, does nothing special.
 - Chrome's own PDF viewer does not let extensions see the selection. Use the included reader.
 - Google Docs draws its text as a picture and only hands over what you selected, not the sentence around it. For a single word, the card shows the likely meaning. This relies on how Google Docs works today, so a change by Google could break it. If it does, paste the text into the toolbar popup. A correction that Docs does not take is copied, so Cmd+V puts it in. Bold or colored words between two corrections lose their look.
