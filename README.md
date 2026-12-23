@@ -18,28 +18,30 @@ A shisho (師匠, ししょう) is a master who teaches you. Without the long vo
 
 Shisho is made for Chrome on a Mac. The automatic tests run on Linux, and nobody has tried it on Windows yet. There, Alt takes the place of Option.
 
-You need [Node.js](https://nodejs.org) 22 or newer. If you have a ready-made folder, skip to step 3.
-
-1. In this folder, run:
-
-   ```bash
-   npm install
-   ```
-
-2. Then run:
-
-   ```bash
-   npm run build
-   ```
-
-   The first build downloads the dictionaries and the models that read pictures, and puts the extension in `dist`. It takes about 110 MB.
-
+1. Download the zip file from the [latest release](https://github.com/tobal-g/shisho/releases/latest) and unzip it.
+2. Put the folder where it can stay. Chrome runs the extension from there.
 3. Open `chrome://extensions` and turn on **Developer mode** (top right).
-4. Click **Load unpacked** and choose the `dist` folder. Keep the folder where it is, because Chrome runs the extension from there.
+4. Click **Load unpacked** and choose the folder.
 5. The settings page opens. Choose an AI there. The dictionary works without one.
 6. Reload tabs that were already open.
 
-To update, replace the files in the same folder and press the reload arrow on `chrome://extensions`. Chrome ties the settings and saved answers to the folder's location, so do not move or rename it. After changing the code, run `npm run build` first.
+To update, replace the files in the same folder and press the reload arrow on `chrome://extensions`. Chrome ties the settings and saved answers to the folder's location, so do not move or rename it.
+
+### Build it yourself
+
+You need [Node.js](https://nodejs.org) 22.13 or newer. In this folder, run:
+
+```bash
+npm install
+```
+
+Then run:
+
+```bash
+npm run build
+```
+
+The first build downloads the dictionaries and the models that read pictures, and puts the extension in `dist`. It takes about 110 MB. Load that folder as above.
 
 ## Choose an AI
 
@@ -127,4 +129,4 @@ Text in pictures is found with PP-OCRv6 from [PaddleOCR](https://github.com/Padd
 
 ## Licence
 
-Shisho's own code is under the [MIT licence](LICENSE). The dictionaries, models and libraries that the build adds keep their own licences. JMdict and KANJIDIC2 are under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+Shisho's own code is under the [MIT licence](LICENSE). The dictionaries, models and libraries that the build adds keep their own licences. JMdict and KANJIDIC2 are under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The build lists all of them in `licences.txt`, which has to stay with the extension when you pass it on.

@@ -20,6 +20,7 @@ const MODELS = {
   'find.onnx': ['https://huggingface.co/PaddlePaddle/PP-OCRv6_small_det_onnx/resolve/28fe5895c24fd108c19eb3e8479f4ab385fbfc62/inference.onnx', 'd73e0058b7a8086bbd57f3d10b8bcd4ff95363f67e06e2762b5e814fe9c9410e'],
   'read.onnx': [`${READER}/model_q8_fast.onnx`, '5243890307a9657917bffb42a8151f2c8ab5d4a0114834bb4deeecc2f01e7d32'],
   'letters.json': [`${READER}/vocab.json`, '9f72fc7852b1432bcb61b3b94b2e4cd8abef52b01e9051550a6a3070e2b314d5'],
+  'NOTICE.md': [`${READER}/NOTICE.md`, 'df570c570d38f1db402cfcf8ba4817d97b82997e88e2aed1013304e3a8179085'],
 };
 const MAX_GLOSSES = 4;
 

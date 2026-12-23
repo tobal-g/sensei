@@ -1,15 +1,16 @@
 // Builds the extension into dist/. Downloads the dictionaries and the text reader first if they are missing.
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { licences } from './licences.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 process.chdir(root);
 const out = process.env.SHISHO_OUT ?? 'dist';
 
-if (!['dict.bin', 'kanji.json', 'scan/find.onnx', 'scan/read.onnx', 'scan/letters.json'].every((file) => existsSync(`data/${file}`))) execFileSync(process.execPath, ['scripts/build-data.mjs'], { stdio: 'inherit' });
+if (!['dict.bin', 'kanji.json', 'scan/find.onnx', 'scan/read.onnx', 'scan/letters.json', 'scan/NOTICE.md'].every((file) => existsSync(`data/${file}`))) execFileSync(process.execPath, ['scripts/build-data.mjs'], { stdio: 'inherit' });
 
 rmSync(out, { recursive: true, force: true });
 mkdirSync(`${out}/data`, { recursive: true });
@@ -22,12 +23,12 @@ const kuromojiInBrowser = {
   },
 };
 const shared = {
-  bundle: true, minify: true, target: 'chrome120', legalComments: 'none', logLevel: 'warning', outdir: out,
+  bundle: true, minify: true, metafile: true, target: 'chrome120', legalComments: 'none', logLevel: 'warning', outdir: out,
   loader: { '.css': 'text' }, plugins: [kuromojiInBrowser],
   // Only the tests set this, to talk to a stand-in for Anthropic.
   define: { __API_BASE__: JSON.stringify(process.env.SHISHO_API_BASE ?? '') },
 };
-await Promise.all([
+const bundles = await Promise.all([
   build({ ...shared, format: 'iife', entryPoints: { content: 'src/content/index.ts' } }),
   build({
     ...shared, format: 'esm',
@@ -49,4 +50,5 @@ for (const folder of ['cmaps', 'standard_fonts', 'wasm', 'iccs']) {
 cpSync(`${pdfjs}/build/pdf.worker.min.mjs`, `${out}/pdf/pdf.worker.min.mjs`);
 cpSync(`${pdfjs}/web/pdf_viewer.css`, `${out}/pdf/pdf_viewer.css`);
 cpSync(`${pdfjs}/web/images`, `${out}/pdf/images`, { recursive: true });
+writeFileSync(`${out}/licences.txt`, licences(bundles.flatMap(({ metafile }) => Object.values(metafile.outputs).flatMap(({ inputs }) => Object.entries(inputs).filter(([, { bytesInOutput }]) => bytesInOutput).map(([file]) => file)))));
 console.log(`Built ${out}`);
